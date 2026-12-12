@@ -38,9 +38,10 @@ test('first visit is dark and either theme can be saved for the next visit', () 
     click('#theme-btn');
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(localStorage.getItem('nimbleBibleTheme')).toBe('light');
+    expect(get('meta[name="theme-color"]').content).toBe('#f6f8fc');
     click('#theme-btn');
     expect(localStorage.getItem('nimbleBibleTheme')).toBe('dark');
-    expect(get('meta[name="theme-color"]').content).toBe('#10191e');
+    expect(get('meta[name="theme-color"]').content).toBe('#101622');
 });
 
 test('daily rotation stays tied to actual ESV text and the displayed verse opens directly', () => {
@@ -116,6 +117,39 @@ test('recently read resumes the last position in this tab while quick access ope
     click('.brand');
     click('#shortcut-list button:nth-child(2)');
     expect(get('#verse-content').scrollTop).toBe(0);
+});
+
+test('tapping the bottom Nimble button keeps the current passage in its own tab', () => {
+    click('#shortcut-list button:nth-child(2)');
+    const readingTab = App.state.activeTabId;
+    click('.main-nav #nimble-nav-btn');
+    expect(App.state.currentView).toBe('homeView');
+    expect(App.state.activeTabId).not.toBe(readingTab);
+    App.switchTab(readingTab);
+    expect(get('#chapter-title').textContent).toBe('Psalm 23');
+});
+
+test('holding Nimble brings the testament choices into reach and suppresses the release click', () => {
+    jest.useFakeTimers();
+    const button = get('#nimble-nav-btn');
+    const testament = get('#btn-ot');
+    testament.scrollIntoView = jest.fn();
+    try {
+        button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        jest.advanceTimersByTime(499);
+        expect(App.state.nimble.active).toBe(false);
+        jest.advanceTimersByTime(1);
+        expect(App.state.nimble.active).toBe(true);
+        expect(testament.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+        button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        expect(App.state.nimble.active).toBe(false);
+        expect(get('#search-modal').open).toBe(false);
+        expect(get('#nimble-nav-btn .progress-container')).toBeNull();
+    } finally {
+        delete testament.scrollIntoView;
+        jest.useRealTimers();
+    }
 });
 
 test('an interrupted hold on the verse grid leaves the grid open', () => {

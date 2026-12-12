@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <title>NimbleBible</title>
     <meta name="description" content="Read, search and listen to the English Standard Version of the Bible. Keep passages open in tabs and save verses to your own collections.">
-    <meta name="theme-color" content="#10191e">
+    <meta name="theme-color" content="#101622">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="NimbleBible">
@@ -15,7 +15,7 @@
         try {
             if (localStorage.getItem('nimbleBibleTheme') === 'light') {
                 document.documentElement.dataset.theme = 'light';
-                document.querySelector('[name="theme-color"]').content = '#faf9f6';
+                document.querySelector('[name="theme-color"]').content = '#f6f8fc';
             }
         } catch {}
     </script>
@@ -73,6 +73,9 @@
                 <nav class="main-nav" aria-label="Main">
                     <button data-home class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Home</button>
                     <button data-books class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Books</button>
+                    <button id="nimble-nav-btn" aria-label="Nimble navigation" aria-description="Open a new passage, or hold and drag to choose a passage." title="New passage · Hold and drag for Nimble navigation">
+                        <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Nimble
+                    </button>
                     <button id="mobile-search" class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Search</button>
                     <button id="tab-options-btn"><svg class="icon" aria-hidden="true"><use href="#i-tabs"/></svg>Tabs<span id="tab-count">1</span></button>
                     <button id="collections-btn"><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span>Collections</span><span class="mobile-label">Saved</span></button>

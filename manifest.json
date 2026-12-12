@@ -4,8 +4,8 @@
     "start_url": "./",
     "scope": "./",
     "display": "standalone",
-    "background_color": "#10191e",
-    "theme_color": "#10191e",
+    "background_color": "#101622",
+    "theme_color": "#101622",
     "description": "Fast, frictionless Bible navigation",
     "categories": [
         "books",

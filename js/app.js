@@ -151,7 +151,7 @@ const App = {
         toggle.title = dark ? 'Use light theme' : 'Use dark theme';
         toggle.setAttribute('aria-label', toggle.title);
         toggle.querySelector('use').setAttribute('href', dark ? '#i-sun' : '#i-moon');
-        document.querySelector('[name="theme-color"]').content = dark ? '#10191e' : '#faf9f6';
+        document.querySelector('[name="theme-color"]').content = dark ? '#101622' : '#f6f8fc';
         try { localStorage.setItem('nimbleBibleTheme', theme); }
         catch { /* The theme still applies for this session. */ }
     },
@@ -250,7 +250,6 @@ const App = {
         onClick('#prev-chapter', () => this.changeChapter(-1));
         onClick('#next-chapter', () => this.changeChapter(1));
         onClick('#focus-reader', () => this.toggleFocusMode());
-        onClick('#new-passage, #new-tab-btn', () => this.startReadingTab());
         onClick('#tab-options-btn', () => this.showAllTabsOptionsMenu());
         onClick('#copy-verse-btn', () => this.copySelectedVerses());
         onClick('.back-btn', () => this.goBack());
@@ -284,8 +283,10 @@ const App = {
             button.addEventListener('click', () => this.openBookList(testament));
             this.bindNimbleTrigger(button, { testament });
         }
-        document.querySelectorAll('#new-passage, #new-tab-btn').forEach(button =>
-            this.bindNimbleTrigger(button, { fromNewTab: true }, { skipProgress: true }));
+        document.querySelectorAll('#new-passage, #new-tab-btn, #nimble-nav-btn').forEach(button => {
+            button.addEventListener('click', () => this.startReadingTab());
+            this.bindNimbleTrigger(button, { fromNewTab: true }, { skipProgress: button.id !== 'nimble-nav-btn' });
+        });
 
         // Finish a long-press gesture even if its starting button is no longer visible.
         document.addEventListener('touchmove', event => {

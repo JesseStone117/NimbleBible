@@ -6,12 +6,10 @@ globalThis.AppNimble = {
 
         this.state.nimble.active = true;
 
-        // If starting from new tab button, create tab first then go to home
         if (context.fromNewTab) {
             this.createNewTab();
-            // Now start nimble from home with no preset testament
-            // User needs to pick OT or NT first, but we're already on home
-            // The nimble mode is now active and will respond to touch moves
+            // The finger stays down, so both testament targets must be reachable without scrolling.
+            this.els.btnOT.scrollIntoView?.({ block: 'nearest' });
             if (navigator.vibrate) navigator.vibrate(50);
             return;
         }
