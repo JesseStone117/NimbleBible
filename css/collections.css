@@ -251,7 +251,32 @@
     font: 400 calc(var(--reading-font-size) * 1.18)/1.7 var(--reading-font-family);
 }
 
-.reading-settings .collection-muted { font-size: .85rem; }
+.reading-settings .collection-muted, .backup-settings p { font-size: .85rem; }
+
+.backup-settings {
+    display: grid;
+    gap: 10px;
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+}
+
+.backup-settings h3 { font: 600 1rem var(--sans); letter-spacing: normal; }
+.backup-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.backup-actions button { flex: 1; padding-inline: 8px; white-space: nowrap; }
+.backup-actions .text-btn { background: var(--tint); }
+.backup-actions .icon { width: 18px; height: 18px; }
+.backup-settings [role="alert"] { color: var(--danger); }
+.backup-confirm {
+    display: grid;
+    gap: 10px;
+    border-radius: 12px;
+    background: var(--paper);
+    padding: 16px;
+    scroll-margin-bottom: 16px;
+}
+.backup-confirm p { color: var(--muted); }
+.backup-confirm .primary-btn { background: var(--danger); color: var(--surface); }
 
 .verse.has-collection { padding-inline-end: 46px; }
 .verse-collection-marker {
@@ -270,7 +295,7 @@
 .collection-status {
     position: fixed;
     z-index: 100;
-    bottom: calc(var(--nav-height, env(safe-area-inset-bottom)) + 20px);
+    bottom: calc(var(--nav-height, env(safe-area-inset-bottom)) + 64px);
     left: 50%;
     transform: translateX(-50%);
     width: max-content;
@@ -287,7 +312,7 @@
     transition: opacity .15s;
 }
 
-#app[data-current-view="verseView"] .collection-status { bottom: calc(var(--nav-height, env(safe-area-inset-bottom)) + 84px); }
+#app[data-current-view="verseView"] .collection-status { bottom: calc(var(--nav-height, env(safe-area-inset-bottom)) + 128px); }
 .collection-status.visible { opacity: 1; }
 
 @media (hover: hover) {

@@ -316,7 +316,6 @@ dialog[open] { animation: enter .15s ease-out; }
 #breadcrumb button { position: relative; }
 #breadcrumb button::after { content: ''; position: absolute; inset: -10px 0; }
 #breadcrumb .icon { width: 14px; height: 14px; }
-#new-passage { margin-left: auto; flex: none; }
 .page-heading {
     display: flex; justify-content: space-between; align-items: center;
     margin-block: 18px 24px; gap: 12px;
@@ -412,7 +411,8 @@ dialog[open] { animation: enter .15s ease-out; }
 .verse:is(.passage-start,.range-start):not(.range-end, .passage-end) { border-radius: 10px 10px 0 0; }
 .verse:is(.passage-middle,.range-middle) { border-radius: 0; }
 .verse:is(.passage-end,.range-end):not(.range-start,.passage-start) { border-radius: 0 0 10px 10px; }
-.audio-toolbar { background: var(--surface); border-top: 1px solid var(--line); padding: 10px 0 max(10px, env(safe-area-inset-bottom)); }
+#app:not([data-current-view="verseView"]) .audio-toolbar { display: none; }
+.audio-toolbar { flex: none; background: var(--surface); border-top: 1px solid var(--line); padding: 10px 0 max(10px, env(safe-area-inset-bottom)); }
 .toolbar-content { gap: 14px; }
 #audio-play-btn {
     display: grid; place-items: center;
@@ -454,8 +454,7 @@ dialog[open] { animation: enter .15s ease-out; }
 .verse.omitted { font-size: 1rem; color: var(--muted); cursor: default; }
 .reader-head { position: relative; padding-inline: 48px; }
 #focus-reader { position: absolute; right: 0; color: var(--muted); border-color: transparent; background: none; }
-#app.focused { padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); }
-.focused .masthead, .focused #tabs-bar, .focused .path,
+.focused #tabs-bar, .focused .path,
 .focused .audio-toolbar:not(.selecting, .listening) { display: none; }
 .focused .reader-head { margin-top: 16px; }
 #app.focused .audio-toolbar { padding-bottom: 8px; }
@@ -503,8 +502,7 @@ dialog[open] { animation: enter .15s ease-out; }
     }
     #nimble-nav-btn { height: calc(100% - 8px); align-self: center; }
     .main-nav button:focus-visible { outline-offset: -4px; }
-    #app[data-current-view="homeView"] .mobile-link[data-home],
-    #app:not([data-current-view="homeView"]) .mobile-link[data-books] { color: var(--accent); font-weight: 750; }
+    #app[data-current-view="homeView"] .mobile-link[data-home] { color: var(--accent); font-weight: 750; }
     #tab-count { position: absolute; left: calc(50% + 5px); top: 5px; font-size: .63rem; padding-inline: 4px; }
     .tools { margin: 0 -10px 0 0; padding: 0; }
     .tools::before { display: none; }
@@ -533,9 +531,6 @@ dialog[open] { animation: enter .15s ease-out; }
     .main-nav { padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right)); }
     .main-nav .mobile-label { display: block; }
     #collections-btn span:first-of-type { display: none; }
-    #app:not([data-current-view="homeView"]) .masthead { border: 0; }
-    #app:not([data-current-view="homeView"]) .masthead-inner { display: contents; }
-    #app:not([data-current-view="homeView"]) :is(.brand, .tools) { display: none; }
 }
 @media (max-width: 680px) {
     :root { --gutter: max(16px, 5vw, env(safe-area-inset-left), env(safe-area-inset-right)); }
@@ -613,8 +608,6 @@ dialog[open] { animation: enter .15s ease-out; }
     .home-content footer { margin-top: 24px; }
     #breadcrumb { margin: 0 0 0 6px; padding-left: 12px; font-size: .84rem; }
     #breadcrumb > :not(:last-child) { display: none; }
-    #new-passage { font-size: 0; gap: 0; width: 44px; margin-right: -8px; }
-    #new-passage .icon { width: 21px; height: 21px; }
     .page-heading { margin-block: 8px 18px; }
     .page-heading p { font-size: .88rem; }
     #book-view .page-heading { flex-direction: column; align-items: flex-start; }
@@ -672,6 +665,10 @@ dialog[open] { animation: enter .15s ease-out; }
     .path { padding: 0; }
     .page-heading, .reader-head { margin-block: 2px 8px; }
     #book-view .page-heading { flex-direction: row; align-items: center; }
+    #chapter-view .page-heading, #verse-list-view .page-heading { display: flex; }
+    .page-heading p { display: none; }
+    .grid-list { padding-bottom: 32px; }
+    #verse-view .reader-head { min-height: 44px; }
     .testament-switch { width: auto; }
     .testament-switch button { padding-inline: 10px; }
     .audio-toolbar { padding-block: 0; }

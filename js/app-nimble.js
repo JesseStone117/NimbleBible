@@ -80,7 +80,7 @@ globalThis.AppNimble = {
         const activeList = document.querySelector('.view.active .grid-list');
         if (activeList) {
             const listRect = activeList.getBoundingClientRect();
-            const scrollThreshold = 80;
+            const scrollThreshold = Math.min(80, listRect.height / 4);
 
             let newDirection = 0;
             if (touch.clientY > listRect.bottom - scrollThreshold) {
@@ -193,7 +193,7 @@ globalThis.AppNimble = {
 
     updateNimbleEdgeScroll(activeList, touch, onScroll = null) {
         const listRect = activeList.getBoundingClientRect();
-        const scrollThreshold = 80;
+        const scrollThreshold = Math.min(80, listRect.height / 4);
 
         // Extend at the verse rows, rather than at the far end of the padding.
         const verses = activeList.querySelectorAll('.grid-item[data-type="verse"]');

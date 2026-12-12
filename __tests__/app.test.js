@@ -123,6 +123,7 @@ eval(audioCode + '\nwindow.AudioManager = AudioManager;');
     'app-tabs.js',
     'app-search.js',
     'app-collections.js',
+    'app-backup.js',
 ].forEach((fileName) => {
     const mixinCode = fs.readFileSync(path.resolve(__dirname, `../js/${fileName}`), 'utf-8');
     eval(mixinCode);
@@ -804,7 +805,7 @@ describe('Nimble Navigation', () => {
 
         function setListGeometry(firstTop, lastBottom) {
             const list = App.els.verseList;
-            jest.spyOn(list, 'getBoundingClientRect').mockReturnValue({ top: 60, bottom: 500 });
+            jest.spyOn(list, 'getBoundingClientRect').mockReturnValue({ top: 60, bottom: 500, height: 440 });
             jest.spyOn(list.firstElementChild, 'getBoundingClientRect').mockReturnValue({ top: firstTop, bottom: firstTop + 60 });
             jest.spyOn(list.lastElementChild, 'getBoundingClientRect').mockImplementation(() => ({ top: lastBottom - 60, bottom: lastBottom }));
             Object.defineProperty(list, 'clientHeight', { configurable: true, value: 440 });
@@ -845,6 +846,15 @@ describe('Nimble Navigation', () => {
             expect(App.state.nimble.boundaryNavigationTimer).toBe(timer);
             jest.advanceTimersByTime(App.nimbleBoundaryHoldDuration - 300);
             expect(App.state.chapter).toBe(mockBook.chapters[1]);
+        });
+
+        test('the center of a short landscape grid stays available for selection', () => {
+            const list = setListGeometry(-200, 700);
+            list.getBoundingClientRect.mockReturnValue({ top: 150, bottom: 230, height: 80 });
+            App.updateNimbleEdgeScroll(list, { clientY: 190 });
+            expect(App.state.nimbleScrollDirection).toBe(0);
+            App.updateNimbleEdgeScroll(list, { clientY: 225 });
+            expect(App.state.nimbleScrollDirection).toBeGreaterThan(0);
         });
 
         test('auto-scroll hands off to chapter extension even with a stationary finger', () => {

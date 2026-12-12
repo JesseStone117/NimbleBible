@@ -321,7 +321,6 @@ globalThis.AppCollections = {
                     <input type="checkbox" name="showMarkers" role="switch">
                 </label>
                 <p class="collection-muted">Tap a verse to select it, or hold and drag across several verses. Then choose Save or Copy.</p>
-                <p class="collection-muted">Collections and settings stay on this device.</p>
             </form>`;
         const form = content.querySelector('form');
         form.querySelector('.reading-sample').textContent = DataManager.getChapter('Genesis', 1)?.verses[0]?.text || '';
@@ -343,6 +342,7 @@ globalThis.AppCollections = {
             if (fields.textFont.value === 'sans') settings.textFont = 'sans';
             if (!this.commitCollections(this.state.collections, settings)) sync();
         }, true);
+        this.renderBackupSettings(content);
     },
 
     collectionRow(collection, onClick, saving = false, saved = false) {

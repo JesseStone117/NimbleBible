@@ -3,6 +3,7 @@
  */
 
 require('../js/app-collections.js');
+require('../js/app-backup.js');
 require('../js/app-navigation.js');
 require('../js/app-tabs.js');
 
@@ -23,7 +24,7 @@ beforeEach(() => {
     };
     document.body.replaceChildren();
     app = {
-        ...AppCollections, ...AppNavigation, ...AppTabs,
+        ...AppCollections, ...AppNavigation, ...AppTabs, ...AppBackup,
         state: { currentView: 'homeView' },
         els: { app: document.body },
         setTheme: jest.fn(),

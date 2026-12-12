@@ -41,6 +41,8 @@
         <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
         <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
         <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+        <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+        <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
         <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></symbol>
         <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
         <symbol id="i-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
@@ -72,13 +74,12 @@
                 </button>
                 <nav class="main-nav" aria-label="Main">
                     <button data-home class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Home</button>
-                    <button data-books class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Books</button>
-                    <button id="nimble-nav-btn" aria-label="Nimble navigation" aria-description="Open a new passage, or hold and drag to choose a passage." title="New passage · Hold and drag for Nimble navigation">
-                        <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Nimble
-                    </button>
                     <button id="mobile-search" class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Search</button>
                     <button id="tab-options-btn"><svg class="icon" aria-hidden="true"><use href="#i-tabs"/></svg>Tabs<span id="tab-count">1</span></button>
                     <button id="collections-btn"><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span>Collections</span><span class="mobile-label">Saved</span></button>
+                    <button id="nimble-nav-btn" aria-label="Nimble navigation" aria-description="Open a new passage, or hold and drag to choose a passage." title="New passage · Hold and drag for Nimble navigation">
+                        <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Nimble
+                    </button>
                 </nav>
                 <div class="tools">
                     <button class="icon-btn" id="theme-btn" aria-label="Use light theme">
@@ -90,14 +91,6 @@
                 </div>
             </div>
         </header>
-        <div id="tabs-bar" class="tabs-bar" data-count="1">
-            <div class="tabs-inner">
-                <div id="tabs-container" class="tabs-container"></div>
-                <button id="new-tab-btn" aria-label="New tab" title="New tab">
-                    <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
-                </button>
-            </div>
-        </div>
         <main>
             <section id="home-view" class="view active" aria-label="Home">
                 <div class="home-content wrap">
@@ -154,7 +147,6 @@
                 <button class="back-btn icon-btn" aria-label="Back" title="Back"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
                 <button class="forward-btn icon-btn" aria-label="Forward" title="Forward"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
                 <div id="breadcrumb"></div>
-                <button class="text-btn" id="new-passage" aria-label="New tab"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New tab</button>
             </nav>
             <section id="book-view" class="view hidden">
                 <div class="page-heading wrap">
@@ -190,22 +182,30 @@
                     <button id="focus-reader" class="icon-btn" title="Focus mode (F)" aria-label="Focus mode" aria-pressed="false" aria-keyshortcuts="f"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg></button>
                 </div>
                 <div id="verse-content" tabindex="0" role="region" aria-labelledby="chapter-title"></div>
-                <div id="audio-toolbar" class="audio-toolbar">
-                    <div class="toolbar-content">
-                        <button id="audio-play-btn" aria-label="Listen to chapter" title="Listen to chapter">
-                            <svg class="icon play-icon" aria-hidden="true"><use href="#i-play"/></svg>
-                            <svg class="icon pause-icon" aria-hidden="true"><use href="#i-pause"/></svg>
-                        </button>
-                        <div class="audio-scrubber">
-                            <input type="range" id="audio-range" min="0" value="0" step="1" aria-label="Playback position">
-                            <span id="audio-time"></span>
-                        </div>
-                        <button id="save-collection-btn" class="toolbar-btn" disabled><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg>Save</button>
-                        <button id="copy-verse-btn" class="toolbar-btn disabled" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
-                        <button data-settings class="icon-btn type-btn" aria-label="Reading settings" title="Reading settings">Aa</button>
-                    </div>
-                </div>
             </section>
+            <div id="tabs-bar" class="tabs-bar" role="group" aria-label="Reading tabs">
+                <div class="tabs-inner">
+                    <div id="tabs-container" class="tabs-container"></div>
+                    <button id="new-tab-btn" aria-label="New tab" title="New tab">
+                        <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
+                    </button>
+                </div>
+            </div>
+            <div id="audio-toolbar" class="audio-toolbar">
+                <div class="toolbar-content">
+                    <button id="audio-play-btn" aria-label="Listen to chapter" title="Listen to chapter">
+                        <svg class="icon play-icon" aria-hidden="true"><use href="#i-play"/></svg>
+                        <svg class="icon pause-icon" aria-hidden="true"><use href="#i-pause"/></svg>
+                    </button>
+                    <div class="audio-scrubber">
+                        <input type="range" id="audio-range" min="0" value="0" step="1" aria-label="Playback position">
+                        <span id="audio-time"></span>
+                    </div>
+                    <button id="save-collection-btn" class="toolbar-btn" disabled><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg>Save</button>
+                    <button id="copy-verse-btn" class="toolbar-btn disabled" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+                    <button data-settings class="icon-btn type-btn" aria-label="Reading settings" title="Reading settings">Aa</button>
+                </div>
+            </div>
         </main>
         <dialog id="search-modal" class="search-modal hidden" aria-label="Search the Bible"></dialog>
         <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-title">

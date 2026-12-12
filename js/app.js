@@ -283,7 +283,7 @@ const App = {
             button.addEventListener('click', () => this.openBookList(testament));
             this.bindNimbleTrigger(button, { testament });
         }
-        document.querySelectorAll('#new-passage, #new-tab-btn, #nimble-nav-btn').forEach(button => {
+        document.querySelectorAll('#new-tab-btn, #nimble-nav-btn').forEach(button => {
             button.addEventListener('click', () => this.startReadingTab());
             this.bindNimbleTrigger(button, { fromNewTab: true }, { skipProgress: button.id !== 'nimble-nav-btn' });
         });
@@ -444,7 +444,8 @@ Object.assign(
     globalThis.AppTabs,
     globalThis.AppSearch,
     globalThis.AppCollections,
-    globalThis.AppHome
+    globalThis.AppHome,
+    globalThis.AppBackup
 );
 
 globalThis.App = App;

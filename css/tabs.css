@@ -1,19 +1,7 @@
-/* Keep the strip out of the reader until there are multiple open tabs. */
 .tabs-bar {
     flex: none;
     background: var(--surface);
-    border-bottom: 1px solid var(--line);
-}
-
-.tabs-bar:not([data-count]), .tabs-bar[data-count="1"] { display: none; }
-
-@media (min-height: 431px) {
-    .tabs-bar:not(.hidden):not([data-count="1"]) ~ main #new-passage { display: none; }
-}
-
-@media (max-height: 430px) {
-    /* The main Tabs button remains available in short landscape windows. */
-    .tabs-bar { display: none; }
+    border-top: 1px solid var(--line);
 }
 
 .tabs-inner {

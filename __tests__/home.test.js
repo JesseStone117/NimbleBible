@@ -19,6 +19,7 @@ beforeAll(async () => {
     require('../js/app-search');
     require('../js/app-collections');
     require('../js/app-home');
+    require('../js/app-backup');
     require('../js/app');
     DataManager.init = async () => {
         DataManager.bibleData = require('../data/esv.json');
@@ -117,6 +118,14 @@ test('recently read resumes the last position in this tab while quick access ope
     click('.brand');
     click('#shortcut-list button:nth-child(2)');
     expect(get('#verse-content').scrollTop).toBe(0);
+});
+
+test('Nimble ends the main navigation and the tab strip precedes the reader toolbar', () => {
+    expect(get('.main-nav [data-books]')).toBeNull();
+    expect(get('.main-nav').lastElementChild).toBe(get('#nimble-nav-btn'));
+    expect(get('#tabs-bar').nextElementSibling).toBe(get('#audio-toolbar'));
+    expect(get('#tabs-bar').closest('.view')).toBeNull();
+    expect(get('#tabs-container .tab-item.active')).not.toBeNull();
 });
 
 test('tapping the bottom Nimble button keeps the current passage in its own tab', () => {
