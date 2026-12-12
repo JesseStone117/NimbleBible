@@ -2,7 +2,7 @@ const DataManager = globalThis.DataManager || (typeof window !== 'undefined' ? w
 const AudioManager = globalThis.AudioManager || (typeof window !== 'undefined' ? window.AudioManager : undefined);
 
 const App = {
-state: {
+    state: {
         currentView: 'home',
         testament: null,
         book: null,
@@ -35,8 +35,6 @@ state: {
         nextTabId: 1,
         collections: [],
         collectionSettings: { showMarkers: true, textSize: 'standard' },
-        toolbarExpanded: false,
-        toolbarPinnedByUser: false,
         verseRangeDrag: {
             scrollDirection: 0,
             animationId: null,
@@ -53,12 +51,10 @@ state: {
         },
         // Nimble scroll state for smooth scrolling
         nimbleScrollDirection: 0,
-        nimbleScrollAnimationId: null,
-        // Navigation cooldown to prevent accidental verse selection
-        navigationCooldown: false
+        nimbleScrollAnimationId: null
     },
 
-bookAbbreviations: {
+    bookAbbreviations: {
         'Genesis': 'GEN', 'Exodus': 'EXO', 'Leviticus': 'LEV', 'Numbers': 'NUM',
         'Deuteronomy': 'DEU', 'Joshua': 'JOS', 'Judges': 'JDG', 'Ruth': 'RUT',
         '1 Samuel': '1SA', '2 Samuel': '2SA', '1 Kings': '1KI', '2 Kings': '2KI',
@@ -69,7 +65,7 @@ bookAbbreviations: {
         'Joel': 'JOE', 'Amos': 'AMO', 'Obadiah': 'OBA', 'Jonah': 'JON',
         'Micah': 'MIC', 'Nahum': 'NAH', 'Habakkuk': 'HAB', 'Zephaniah': 'ZEP',
         'Haggai': 'HAG', 'Zechariah': 'ZEC', 'Malachi': 'MAL',
-        'Matthew': 'MAT', 'Mark': 'MAR', 'Luke': 'LUK', 'John': 'JON',
+        'Matthew': 'MAT', 'Mark': 'MAR', 'Luke': 'LUK', 'John': 'JHN',
         'Acts': 'ACT', 'Romans': 'ROM', '1 Corinthians': '1CO', '2 Corinthians': '2CO',
         'Galatians': 'GAL', 'Ephesians': 'EPH', 'Philippians': 'PHP', 'Colossians': 'COL',
         '1 Thessalonians': '1TH', '2 Thessalonians': '2TH', '1 Timothy': '1TI', '2 Timothy': '2TI',
@@ -78,11 +74,9 @@ bookAbbreviations: {
         '3 John': '3JO', 'Jude': 'JUD', 'Revelation': 'REV'
     },
 
-searchEventsBound: false,
+    storageKey: 'nimbleBibleState',
 
-storageKey: 'nimbleBibleState',
-
-saveStateToLocalStorage() {
+    saveStateToLocalStorage() {
         try {
             const stateToSave = {
                 tabs: this.state.tabs,
@@ -95,7 +89,7 @@ saveStateToLocalStorage() {
         }
     },
 
-loadStateFromLocalStorage() {
+    loadStateFromLocalStorage() {
         try {
             const savedData = localStorage.getItem(this.storageKey);
             if (savedData) {
@@ -113,47 +107,56 @@ loadStateFromLocalStorage() {
         return false;
     },
 
-async init() {
-        const loaded = await DataManager.init();
-        if (!loaded) {
-            alert('Failed to load Bible data.');
+    async init() {
+        const status = document.getElementById('load-status');
+        if (!await DataManager.init()) {
+            status.innerHTML = 'Couldn’t load Scripture. Check your connection. <button>Retry</button>';
+            status.querySelector('button').addEventListener('click', () => {
+                status.textContent = 'Loading Scripture…';
+                this.init();
+            });
             return;
         }
 
+        this.initSearch();
         this.cacheElements();
+        this.setTheme(document.documentElement.dataset.theme);
         this.initCollections();
+        this.initHome();
         this.bindEvents();
         this.setupHistory();
 
-        // Attempt to load saved tabs from local storage (if user returns to app)
-        const hasSavedState = this.loadStateFromLocalStorage();
-
-        if (hasSavedState && this.state.tabs.length > 0) {
-            // Render tabs and restore the specific active tab's view
-            this.renderTabs();
-            // Automatically switch to the active tab which handles rendering the specific verse hierarchy natively
-            this.switchTab(this.state.activeTabId, true);
+        if (this.loadStateFromLocalStorage()) {
+            const active = this.state.tabs.find(t => t.id === this.state.activeTabId) || this.state.tabs[0];
+            this.switchTab(active.id, true);
         } else {
-            // New user session: No saved state found
             this.renderHome();
-
-            // Create initial Home tab
-            if (this.state.tabs.length === 0) {
-                this.state.tabs.push({
-                    id: this.state.nextTabId++,
-                    testament: null,
-                    bookName: null,
-                    chapterNumber: null,
-                    verseNumber: null,
-                    scrollPosition: 0
-                });
-                this.state.activeTabId = this.state.tabs[0].id;
-                this.renderTabs();
-            }
         }
+        const url = new URL(location.href);
+        const testament = url.searchParams.get('testament');
+        if (testament === 'ot' || testament === 'nt') {
+            url.searchParams.delete('testament');
+            history.replaceState(history.state, '', url);
+            this.openBookList(testament === 'ot' ? 'Old Testament' : 'New Testament');
+        }
+        this.els.app.inert = false;
+        this.els.app.setAttribute('aria-busy', 'false');
+        status.remove();
     },
 
-setupHistory() {
+    setTheme(theme) {
+        document.documentElement.dataset.theme = theme;
+        const dark = theme === 'dark';
+        const toggle = document.getElementById('theme-btn');
+        toggle.title = dark ? 'Use light theme' : 'Use dark theme';
+        toggle.setAttribute('aria-label', toggle.title);
+        toggle.querySelector('use').setAttribute('href', dark ? '#i-sun' : '#i-moon');
+        document.querySelector('[name="theme-color"]').content = dark ? '#10191e' : '#faf9f6';
+        try { localStorage.setItem('nimbleBibleTheme', theme); }
+        catch { /* The theme still applies for this session. */ }
+    },
+
+    setupHistory() {
         // Push initial state
         history.replaceState({
             view: 'homeView',
@@ -169,6 +172,11 @@ setupHistory() {
                 this.closeSearch();
                 return;
             }
+            if (e.state?.view === 'search') {
+                this.openSearch(null, false);
+                return;
+            }
+            document.querySelector('dialog[open]')?.close();
             const tab = this.state.tabs.find(item => item.id === e.state?.tabId);
             if (tab?.navigationHistory?.[e.state.navigationIndex]) {
                 this.saveCurrentTabState();
@@ -179,7 +187,7 @@ setupHistory() {
         });
     },
 
-cacheElements() {
+    cacheElements() {
         this.els = {
             app: document.getElementById('app'),
             homeView: document.getElementById('home-view'),
@@ -205,16 +213,13 @@ cacheElements() {
 
             // Toolbar elements
             audioToolbar: document.getElementById('audio-toolbar'),
-            toolbarToggleBtn: document.getElementById('toolbar-toggle-btn'),
             audioPlayBtn: document.getElementById('audio-play-btn'),
             audioRange: document.getElementById('audio-range'),
-            scrubberProgress: document.getElementById('scrubber-progress'),
             audioTime: document.getElementById('audio-time'),
 
             // Tabs elements
             tabsBar: document.getElementById('tabs-bar'),
             tabsContainer: document.getElementById('tabs-container'),
-            newTabBtn: document.getElementById('new-tab-btn'),
             tabOptionsBtn: document.getElementById('tab-options-btn'),
 
             // Search elements
@@ -226,272 +231,158 @@ cacheElements() {
         };
     },
 
-bindEvents() {
-        this.els.saveCollectionBtn?.addEventListener('click', () => this.openSaveCollection());
-        // Back buttons
-        document.querySelectorAll('.back-btn').forEach(btn => {
-            btn.addEventListener('click', () => this.goBack());
+    bindEvents() {
+        const onClick = (selector, callback) => document.querySelectorAll(selector)
+            .forEach(button => button.addEventListener('click', callback));
+        onClick('#save-collection-btn', () => this.openSaveCollection());
+        onClick('#collections-btn', () => this.openLibrary());
+        onClick('[data-settings]', () => this.openLibrary('settings'));
+        onClick('#theme-btn', () => this.setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+        onClick('[data-home]', () => {
+            this.goHome();
+            this.els.homeView.scrollTop = 0;
         });
+        onClick('[data-books]', () => this.openBookList('All books'));
+        onClick('[data-filter]', event => this.openBookList(event.currentTarget.dataset.filter));
+        onClick('#read-book', () => this.openVerseView(this.state.book.chapters[0]));
+        onClick('#read-chapter', () => this.openVerseView(this.state.chapter));
+        onClick('#choose-chapter', () => this.openChapterList(this.state.book));
+        onClick('#prev-chapter', () => this.changeChapter(-1));
+        onClick('#next-chapter', () => this.changeChapter(1));
+        onClick('#focus-reader', () => this.toggleFocusMode());
+        onClick('#new-passage, #new-tab-btn', () => this.startReadingTab());
+        onClick('#tab-options-btn', () => this.showAllTabsOptionsMenu());
+        onClick('#copy-verse-btn', () => this.copySelectedVerses());
+        onClick('.back-btn', () => this.goBack());
+        onClick('.forward-btn', () => this.goForward());
+        onClick('.search-btn, #mobile-search', () => this.openSearch());
 
-        document.querySelectorAll('.forward-btn').forEach(btn => {
-            btn.addEventListener('click', () => this.goForward());
+        // Preserve the reading position even when no navigation happens before closing.
+        window.addEventListener('pagehide', () => this.saveCurrentTabState());
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) this.saveCurrentTabState();
         });
-
-        // Search buttons
-        document.querySelectorAll('.search-btn').forEach(btn => {
-            btn.addEventListener('click', () => this.openSearch());
-        });
-
-        // Home buttons (tap)
-        this.els.btnOT.addEventListener('click', () => this.openBookList('Old Testament'));
-        this.els.btnNT.addEventListener('click', () => this.openBookList('New Testament'));
-
-        // Nimble triggers (long press) for home buttons
-        this.bindNimbleTrigger(this.els.btnOT, { testament: 'Old Testament' });
-        this.bindNimbleTrigger(this.els.btnNT, { testament: 'New Testament' });
-
-        // Global touch handlers for nimble mode
-        document.addEventListener('touchmove', (e) => {
-            if (this.state.nimble.active) this.handleNimbleMove(e);
-        }, { passive: false });
-
-        document.addEventListener('touchend', () => {
-            if (this.state.nimble.active) this.endNimbleMode();
-        });
-
-        // Prevent text selection globally
-        this.preventTextSelection();
-
-        // Toolbar toggle handler
-        if (this.els.toolbarToggleBtn) {
-            this.els.toolbarToggleBtn.addEventListener('click', () => {
-                this.toggleToolbar(true);
-            });
-        }
-
-        // Copy button handler (with disabled check)
-        if (this.els.copyVerseBtn) {
-            this.els.copyVerseBtn.addEventListener('click', () => {
-                if (!this.els.copyVerseBtn.classList.contains('disabled')) {
-                    this.copySelectedVerses();
+        document.addEventListener('keydown', event => {
+            if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]') ||
+                event.target.closest?.('input, select, textarea, [contenteditable]')) return;
+            if (event.key === '/' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')) {
+                event.preventDefault();
+                this.openSearch();
+            } else if (this.state.currentView === 'verseView' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+                if (event.key === 'Escape') {
+                    if (this.els.app.classList.contains('focused')) this.toggleFocusMode();
+                    else this.clearVerseSelection();
                 }
-            });
+                if (event.key.toLowerCase() === 'f' && !event.repeat) this.toggleFocusMode();
+                if (event.key === 'ArrowLeft') this.changeChapter(-1);
+                if (event.key === 'ArrowRight') this.changeChapter(1);
+            }
+        });
+
+        for (const button of [this.els.btnOT, this.els.btnNT]) {
+            const { testament } = button.dataset;
+            button.addEventListener('click', () => this.openBookList(testament));
+            this.bindNimbleTrigger(button, { testament });
         }
+        document.querySelectorAll('#new-passage, #new-tab-btn').forEach(button =>
+            this.bindNimbleTrigger(button, { fromNewTab: true }, { skipProgress: true }));
 
-        // New tab button - tap creates tab, long press starts nimble nav
-        if (this.els.newTabBtn) {
-            // Tap handler
-            this.els.newTabBtn.addEventListener('click', () => {
-                this.createNewTab();
-            });
+        // Finish a long-press gesture even if its starting button is no longer visible.
+        document.addEventListener('touchmove', event => {
+            if (this.state.nimble.active) this.handleNimbleMove(event);
+        }, { passive: false });
+        document.addEventListener('mousemove', event => {
+            if (this.state.nimble.active) this.handleNimbleMove(event);
+        });
+        const finishGesture = event => {
+            if (!this.state.nimble.active) return;
+            if (event.cancelable) event.preventDefault();
+            this.endNimbleMode(event.type === 'touchcancel');
+        };
+        document.addEventListener('touchend', finishGesture, { passive: false });
+        document.addEventListener('touchcancel', finishGesture);
+        document.addEventListener('mouseup', finishGesture);
 
-            // Long press for nimble navigation (skip progress to avoid toolbar visual glitch)
-            this.bindNimbleTrigger(this.els.newTabBtn, { fromNewTab: true }, { skipProgress: true });
-        }
-
-        // Tab options button
-        if (this.els.tabOptionsBtn) {
-            this.els.tabOptionsBtn.addEventListener('click', () => {
-                this.showAllTabsOptionsMenu();
-            });
-        }
-
-        // Audio controls
         this.bindAudioControls();
-
-        // Toolbar swipe gesture handler
-        this.bindToolbarSwipe();
     },
 
-bindToolbarSwipe() {
-        if (!this.els.audioToolbar) return;
-
-        let startY = 0;
-        let startTime = 0;
-        let isTouchingToolbar = false;
-
-        this.els.audioToolbar.addEventListener('touchstart', (e) => {
-            startY = e.touches[0].clientY;
-            startTime = Date.now();
-            isTouchingToolbar = true;
-        }, { passive: true });
-
-        // Prevent scrolling while touching toolbar
-        this.els.audioToolbar.addEventListener('touchmove', (e) => {
-            if (isTouchingToolbar) {
-                e.preventDefault();
-            }
-        }, { passive: false });
-
-        this.els.audioToolbar.addEventListener('touchend', (e) => {
-            const endY = e.changedTouches[0].clientY;
-            const deltaY = endY - startY;
-            const duration = Date.now() - startTime;
-
-            // Only register as swipe if it's quick (< 300ms) and moved enough (> 30px)
-            if (duration < 300 && Math.abs(deltaY) > 30) {
-                if (deltaY > 0 && !this.els.audioToolbar.classList.contains('minimized')) {
-                    // Swipe down - collapse
-                    this.setToolbarExpanded(false, true);
-                } else if (deltaY < 0 && this.els.audioToolbar.classList.contains('minimized')) {
-                    // Swipe up - expand
-                    this.setToolbarExpanded(true, true);
-                }
-            }
-            isTouchingToolbar = false;
-        }, { passive: true });
+    toggleFocusMode() {
+        const focused = this.els.app.classList.toggle('focused');
+        const toggle = document.getElementById('focus-reader');
+        toggle.title = focused ? 'Exit focus mode (Esc)' : 'Focus mode (F)';
+        toggle.setAttribute('aria-pressed', String(focused));
+        toggle.querySelector('use').setAttribute('href', focused ? '#i-collapse' : '#i-expand');
     },
 
-toggleToolbar(userInitiated = false) {
-        this.setToolbarExpanded(!this.state.toolbarExpanded, userInitiated);
-    },
-
-setToolbarExpanded(expanded, userInitiated = false) {
-        this.state.toolbarExpanded = expanded;
-        if (userInitiated) {
-            this.state.toolbarPinnedByUser = expanded;
-        }
-        if (this.els.audioToolbar) {
-            if (this.state.toolbarExpanded) {
-                this.els.audioToolbar.classList.remove('minimized');
-            } else {
-                this.els.audioToolbar.classList.add('minimized');
-            }
-        }
-    },
-
-hasVerseSelection() {
+    hasVerseSelection() {
         return this.state.verseSelection.singleSelected !== null ||
             (this.state.verseSelection.rangeStart !== null && this.state.verseSelection.rangeEnd !== null);
     },
 
-updateCopyButtonState() {
+    updateCopyButtonState() {
         this.updateCollectionSaveButton();
         if (!this.els.copyVerseBtn) return;
 
-        const hasSelection = this.state.verseSelection.singleSelected !== null ||
-            (this.state.verseSelection.rangeStart !== null && this.state.verseSelection.rangeEnd !== null);
-
-        if (hasSelection) {
-            this.els.copyVerseBtn.classList.remove('disabled');
-        } else {
-            this.els.copyVerseBtn.classList.add('disabled');
-        }
+        const enabled = this.hasVerseSelection() || this.els.saveCollectionBtn?.disabled === false;
+        this.els.audioToolbar?.classList.toggle('selecting', this.hasVerseSelection());
+        this.els.copyVerseBtn.disabled = !enabled;
+        this.els.copyVerseBtn.classList.toggle('disabled', !enabled);
     },
 
-bindAudioControls() {
-        // Play/pause button
-        if (this.els.audioPlayBtn) {
-            this.els.audioPlayBtn.addEventListener('click', () => {
-                AudioManager.togglePlayPause();
-            });
-        }
-
-        // Scrubber seek
-        if (this.els.audioRange) {
-            this.els.audioRange.addEventListener('input', (e) => {
-                const percent = parseInt(e.target.value);
-                const verseIndex = AudioManager.getVerseIndexFromProgress(percent);
-                AudioManager.seekToVerse(verseIndex);
-            });
-        }
-
-        // AudioManager callbacks
-        AudioManager.onVerseChange = (verseNumber, verseIndex) => {
-            this.handleAudioVerseChange(verseNumber);
-            this.updateAudioUI();
-        };
-
-        AudioManager.onProgressUpdate = (progress, verseIndex) => {
-            this.updateAudioUI();
-        };
-
-        AudioManager.onPlayStateChange = (isPlaying, isPaused) => {
-            this.updateAudioPlayButton(isPlaying);
-        };
-    },
-
-handleAudioVerseChange(verseNumber) {
-        if (verseNumber === null) return;
-
-        // Remove previous audio-active
-        document.querySelectorAll('.verse.audio-active').forEach(el => {
-            el.classList.remove('audio-active');
+    bindAudioControls() {
+        const { audioPlayBtn, audioRange } = this.els;
+        audioPlayBtn.addEventListener('click', () => AudioManager.togglePlayPause());
+        audioRange.addEventListener('input', () => {
+            AudioManager.seekToVerse(Number(audioRange.value));
         });
-
-        // Add audio-active to current verse
-        const verseEl = document.getElementById(`verse-${verseNumber}`);
-        if (verseEl) {
-            verseEl.classList.add('audio-active');
-            verseEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-    },
-
-updateAudioUI() {
-        const progress = AudioManager.getProgress();
-
-        // Update scrubber
-        if (this.els.audioRange) {
-            this.els.audioRange.value = progress;
-        }
-        if (this.els.scrubberProgress) {
-            this.els.scrubberProgress.style.width = `${progress}%`;
-        }
-
-        // Update time display
-        if (this.els.audioTime) {
-            this.els.audioTime.textContent = AudioManager.getTimeDisplay();
-        }
-    },
-
-updateAudioPlayButton(isPlaying) {
-        if (this.els.audioPlayBtn) {
-            if (isPlaying) {
-                this.els.audioPlayBtn.classList.add('playing');
-            } else {
-                this.els.audioPlayBtn.classList.remove('playing');
+        AudioManager.onError = message => this.collectionStatus(message);
+        AudioManager.onVerseChange = (verse, index) => {
+            this.activeAudioVerse?.classList.remove('audio-active');
+            this.activeAudioVerse = verse === null ? null : this.audioElements?.[index];
+            if (this.activeAudioVerse) {
+                this.activeAudioVerse.classList.add('audio-active');
+                const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                this.activeAudioVerse.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
             }
-        }
-    },
-
-initAudioForChapter() {
-        if (this.state.chapter && this.state.chapter.verses) {
-            AudioManager.setVerses(this.state.chapter.verses);
             this.updateAudioUI();
-        }
+        };
+        AudioManager.onProgressUpdate = () => this.updateAudioUI();
+        AudioManager.onPlayStateChange = (playing, paused) => {
+            this.els.audioToolbar.classList.toggle('listening', playing || paused);
+            audioPlayBtn.classList.toggle('playing', playing);
+            audioPlayBtn.title = playing ? 'Pause' : paused ? 'Resume' : 'Listen to chapter';
+            audioPlayBtn.setAttribute('aria-label', audioPlayBtn.title);
+        };
     },
 
-stopAudio() {
+    updateAudioUI() {
+        this.els.audioRange.value = AudioManager.currentVerseIndex;
+        this.els.audioRange.style.setProperty('--progress', AudioManager.getProgress() + '%');
+        this.els.audioTime.textContent = AudioManager.getTimeDisplay();
+        this.els.audioRange.setAttribute('aria-valuetext', this.els.audioTime.textContent);
+    },
+
+    initAudioForChapter() {
+        this.audioElements = Array.from(this.els.verseContent.querySelectorAll('.verse:not(.omitted)'));
+        this.els.audioRange.max = Math.max(0, this.audioElements.length - 1);
+        AudioManager.setVerses(this.audioElements.map(element => element.verse));
+        const start = this.audioElements.findIndex(el => el.matches('.passage-start, .nimble-target'));
+        if (start > 0) AudioManager.currentVerseIndex = start;
+        this.updateAudioUI();
+    },
+
+    stopAudio() {
         AudioManager.stop();
-        document.querySelectorAll('.verse.audio-active').forEach(el => {
-            el.classList.remove('audio-active');
-        });
     },
 
-preventTextSelection() {
-        // Prevent text selection via various events
-        document.addEventListener('selectstart', (e) => {
-            e.preventDefault();
-        }, { passive: false });
-
-        document.addEventListener('dragstart', (e) => {
-            e.preventDefault();
-        });
-
-        // Prevent text selection on double click
-        document.addEventListener('mousedown', (e) => {
-            if (e.detail > 1) {
-                e.preventDefault();
-            }
-        });
-    },
-
-bindNimbleTrigger(element, context, options = {}) {
+    bindNimbleTrigger(element, context, options = {}) {
         let pressTimer, progressCleanup, progressDelayTimer;
-        let hasMoved = false;
+        let hasMoved = false, hasTriggered = false;
         let startX = 0, startY = 0;
 
         const start = (e) => {
+            if (e.button > 0 || e.touches?.length > 1) return;
+            hasTriggered = false;
             hasMoved = false;
             if (e.touches && e.touches.length > 0) {
                 startX = e.touches[0].clientX;
@@ -507,6 +398,7 @@ bindNimbleTrigger(element, context, options = {}) {
             }
             pressTimer = setTimeout(() => {
                 if (!hasMoved) {
+                    hasTriggered = true;
                     this.startNimbleMode(context);
                 }
             }, 500);
@@ -528,9 +420,15 @@ bindNimbleTrigger(element, context, options = {}) {
             if (progressCleanup) progressCleanup();
         };
 
+        element.addEventListener('click', event => {
+            if (hasTriggered && event.detail > 0) event.stopImmediatePropagation();
+            hasTriggered = false;
+        }, true);
         element.addEventListener('touchstart', start, { passive: true });
         element.addEventListener('touchmove', move, { passive: true });
         element.addEventListener('touchend', cancel);
+        element.addEventListener('touchcancel', cancel);
+        element.addEventListener('contextmenu', event => event.preventDefault());
         element.addEventListener('mousedown', start);
         element.addEventListener('mouseup', cancel);
         element.addEventListener('mouseleave', cancel);
@@ -544,7 +442,8 @@ Object.assign(
     globalThis.AppVerseSelection,
     globalThis.AppTabs,
     globalThis.AppSearch,
-    globalThis.AppCollections
+    globalThis.AppCollections,
+    globalThis.AppHome
 );
 
 globalThis.App = App;

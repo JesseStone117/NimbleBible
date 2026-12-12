@@ -1,49 +1,5 @@
 globalThis.AppNavigation = {
-bindScrollAwareTap(element, callback) {
-        let startX = 0, startY = 0;
-        let hasMoved = false;
-
-        const touchStart = (e) => {
-            hasMoved = false;
-            if (e.touches && e.touches.length > 0) {
-                startX = e.touches[0].clientX;
-                startY = e.touches[0].clientY;
-            }
-        };
-
-        const touchMove = (e) => {
-            if (!e.touches || e.touches.length === 0) return;
-            const deltaX = Math.abs(e.touches[0].clientX - startX);
-            const deltaY = Math.abs(e.touches[0].clientY - startY);
-            if (deltaX > 10 || deltaY > 10) {
-                hasMoved = true;
-            }
-        };
-
-        const touchEnd = (e) => {
-            // Ignore if in navigation cooldown (prevents accidental taps on new views)
-            if (this.state.navigationCooldown) {
-                return;
-            }
-            if (!hasMoved) {
-                callback();
-            }
-        };
-
-        element.addEventListener('touchstart', touchStart, { passive: true });
-        element.addEventListener('touchmove', touchMove, { passive: true });
-        element.addEventListener('touchend', touchEnd);
-
-        // Keep click for mouse users
-        element.addEventListener('click', (e) => {
-            // Only trigger if not a touch event
-            if (e.pointerType !== 'touch') {
-                callback();
-            }
-        });
-    },
-
-showProgress(target, duration) {
+    showProgress(target, duration) {
         const rect = target.getBoundingClientRect();
         const width = rect.width;
         const height = rect.height;
@@ -103,13 +59,7 @@ showProgress(target, duration) {
         };
     },
 
-switchView(viewId, skipHistory = false) {
-        // Set navigation cooldown to prevent tap events from affecting the new view
-        this.state.navigationCooldown = true;
-        setTimeout(() => {
-            this.state.navigationCooldown = false;
-        }, 100);
-
+    switchView(viewId, skipHistory = false) {
         document.querySelectorAll('.view').forEach(v => {
             v.classList.add('hidden');
             v.classList.remove('active');
@@ -118,29 +68,17 @@ switchView(viewId, skipHistory = false) {
         this.els[viewId].classList.add('active');
         this.state.currentView = viewId;
 
-        // Temporarily disable pointer events on grid-list to prevent CSS :active flash
-        const gridList = this.els[viewId].querySelector('.grid-list');
-        if (gridList) {
-            gridList.style.pointerEvents = 'none';
-            setTimeout(() => {
-                gridList.style.pointerEvents = '';
-            }, 100);
-        }
-
-        // Set data attribute for CSS-based toolbar/tabs visibility
         this.els.app.setAttribute('data-current-view', viewId);
-
-        // Ensure headers are always visible for non-home views (CSS handles this, but explicit check)
-        if (viewId !== 'homeView') {
-            const currentHeader = this.els[viewId].querySelector('.header');
-            if (currentHeader) {
-                currentHeader.style.display = 'flex';
-            }
+        this.renderPath();
+        if (viewId === 'homeView') this.renderRecent?.();
+        const grid = this.els[viewId].querySelector('.grid-list');
+        if (grid) grid.scrollTop = 0;
+        if (!this.state.nimble.active && document.activeElement?.closest('.view.hidden')) {
+            this.els[viewId].querySelector('h1, #choose-chapter')?.focus({ preventScroll: true });
         }
 
-        // Hide toolbar when leaving verse view
         if (viewId !== 'verseView') {
-            this.hideToolbar();
+            if (this.els.app.classList.contains('focused')) this.toggleFocusMode();
             this.stopAudio();
         }
 
@@ -151,7 +89,56 @@ switchView(viewId, skipHistory = false) {
         this.updateNavigationButtons();
     },
 
-navigationSnapshot() {
+    renderPath() {
+        const trail = document.getElementById('breadcrumb');
+        if (!trail) return;
+        const { currentView, testament, book, chapter } = this.state;
+        const bookView = currentView === 'bookView';
+        trail.replaceChildren();
+        const add = (label, navigate) => {
+            if (trail.children.length) {
+                trail.insertAdjacentHTML('beforeend', '<svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>');
+            }
+            const button = document.createElement('button');
+            button.textContent = label;
+            button.addEventListener('click', navigate);
+            trail.appendChild(button);
+        };
+        add('Home', () => this.goHome());
+        if (testament && !bookView) add(testament, () => this.openBookList(testament));
+        if (book && chapter) add(book.name, () => this.openChapterList(book));
+        if (currentView === 'verseView') {
+            add('Choose verse', () => this.openVerseList(chapter));
+            for (const direction of [-1, 1]) {
+                const button = document.getElementById(direction < 0 ? 'prev-chapter' : 'next-chapter');
+                const adjacent = this.adjacentReadingChapter(direction);
+                button.disabled = !adjacent;
+                button.title = adjacent ? adjacent.book.name + ' ' + adjacent.chapter.number : '';
+            }
+            this.rememberChapter();
+        }
+        const title = this.els[currentView].querySelector('h1, #chapter-title')?.textContent;
+        document.title = currentView === 'homeView' ? 'NimbleBible' : title + ' · NimbleBible';
+    },
+
+    adjacentReadingChapter(direction) {
+        const { book, chapter } = this.state;
+        const next = book.chapters[book.chapters.indexOf(chapter) + direction];
+        if (next) return { book, chapter: next };
+        const adjacent = DataManager.books[DataManager.books.indexOf(book) + direction];
+        if (!adjacent) return null;
+        return { book: adjacent, chapter: adjacent.chapters.at(direction === 1 ? 0 : -1) };
+    },
+
+    changeChapter(direction) {
+        const adjacent = this.adjacentReadingChapter(direction);
+        if (!adjacent) return;
+        this.state.book = adjacent.book;
+        this.state.testament = this.getTestamentForBook(adjacent.book.name);
+        this.openVerseView(adjacent.chapter);
+    },
+
+    navigationSnapshot() {
         return {
             view: this.state.currentView,
             testament: this.state.testament,
@@ -163,7 +150,7 @@ navigationSnapshot() {
         };
     },
 
-ensureTabNavigation(tab = this.state.tabs.find(item => item.id === this.state.activeTabId)) {
+    ensureTabNavigation(tab = this.state.tabs.find(item => item.id === this.state.activeTabId)) {
         if (!tab || tab.navigationHistory?.length) return tab;
         // Older saved tabs contain a passage only; seed its navigation hierarchy.
         const home = { view: 'homeView', testament: null, bookName: null, chapterNumber: null, verseNumber: 1, range: null, scrollPosition: 0 };
@@ -174,7 +161,7 @@ ensureTabNavigation(tab = this.state.tabs.find(item => item.id === this.state.ac
             entries.push({ ...entries[entries.length - 1], view: 'verseListView', chapterNumber: tab.chapterNumber });
             if (!tab.view || tab.view === 'verseView') {
                 const start = { testament: tab.testament, bookName: tab.bookName, chapterNumber: tab.chapterNumber, verseNumber: tab.verseNumber || 1 };
-                const end = { ...start, bookName: tab.endBookName || tab.bookName, chapterNumber: tab.endChapterNumber || tab.chapterNumber, verseNumber: tab.endVerseNumber || tab.verseRangeEnd || start.verseNumber };
+                const end = { ...start, testament: this.getTestamentForBook(tab.endBookName || tab.bookName), bookName: tab.endBookName || tab.bookName, chapterNumber: tab.endChapterNumber || tab.chapterNumber, verseNumber: tab.endVerseNumber || tab.verseRangeEnd || start.verseNumber };
                 entries.push({ ...entries[entries.length - 1], view: 'verseView', verseNumber: start.verseNumber,
                     range: tab.verseRangeEnd || end.bookName !== start.bookName || end.chapterNumber !== start.chapterNumber ? { start, end } : null, scrollPosition: tab.scrollPosition || 0 });
             }
@@ -184,16 +171,16 @@ ensureTabNavigation(tab = this.state.tabs.find(item => item.id === this.state.ac
         return tab;
     },
 
-captureNavigationScroll() {
+    captureNavigationScroll() {
         if (this.restoringNavigation) return;
         const tab = this.state.tabs.find(item => item.id === this.state.activeTabId);
         const entry = tab?.navigationHistory?.[tab.navigationIndex];
         if (entry?.view !== this.state.currentView) return;
-        const container = this.els[entry.view]?.querySelector('.grid-list, #verse-content');
+        const container = entry.view === 'homeView' ? this.els.homeView : this.els[entry.view]?.querySelector('.grid-list, #verse-content');
         if (container) entry.scrollPosition = container.scrollTop;
     },
 
-recordTabNavigation() {
+    recordTabNavigation() {
         if (this.restoringNavigation) return;
         const tab = this.ensureTabNavigation();
         if (!tab) return;
@@ -211,8 +198,10 @@ recordTabNavigation() {
         this.updateNavigationButtons();
     },
 
-updateNavigationButtons() {
+    updateNavigationButtons() {
         const tab = this.ensureTabNavigation();
+        const homeHistory = document.getElementById('home-history');
+        if (homeHistory) homeHistory.hidden = !tab || tab.navigationHistory.length < 2;
         document.querySelectorAll('.back-btn').forEach(button => {
             button.disabled = !tab || tab.navigationIndex <= 0;
         });
@@ -221,7 +210,7 @@ updateNavigationButtons() {
         });
     },
 
-restoreTabNavigation(tab) {
+    restoreTabNavigation(tab) {
         const entry = tab.navigationHistory[tab.navigationIndex];
         if (!entry) return;
         this.restoringNavigation = true;
@@ -240,7 +229,7 @@ restoreTabNavigation(tab) {
             else if (entry.view === 'chapterView' && this.state.book) this.openChapterList(this.state.book, true);
             else if (entry.view === 'bookView' && entry.testament) this.openBookList(entry.testament, true);
             else this.switchView('homeView', true);
-            const container = this.els[entry.view]?.querySelector('.grid-list, #verse-content');
+            const container = entry.view === 'homeView' ? this.els.homeView : this.els[entry.view]?.querySelector('.grid-list, #verse-content');
             if (container) container.scrollTop = entry.scrollPosition || 0;
             this.saveCurrentTabState();
             this.renderTabs();
@@ -250,7 +239,7 @@ restoreTabNavigation(tab) {
         }
     },
 
-moveTabHistory(direction) {
+    moveTabHistory(direction) {
         const tab = this.ensureTabNavigation();
         if (!tab) return;
         const index = tab.navigationIndex + direction;
@@ -260,15 +249,15 @@ moveTabHistory(direction) {
         this.restoreTabNavigation(tab);
     },
 
-goBack() {
+    goBack() {
         this.moveTabHistory(-1);
     },
 
-goForward() {
+    goForward() {
         this.moveTabHistory(1);
     },
 
-goHome() {
+    goHome() {
         // Don't navigate if we're already on home
         if (this.state.currentView === 'homeView') {
             return;
@@ -287,86 +276,16 @@ goHome() {
             rangeStart: null,
             rangeEnd: null
         };
-        this.hideToolbar();
 
         // Navigate to home
         this.switchView('homeView');
     },
 
-navigateToPreviousView() {
-        if (this.state.currentView === 'verseView') {
-            if (this.state.chapter && this.state.book) {
-                this.openVerseList(this.state.chapter, true);
-            } else {
-                this.switchView('homeView', true);
-            }
-        } else if (this.state.currentView === 'verseListView') {
-            if (this.state.book) {
-                this.openChapterList(this.state.book, true);
-            } else {
-                this.switchView('homeView', true);
-            }
-        } else if (this.state.currentView === 'chapterView') {
-            if (this.state.testament) {
-                this.openBookList(this.state.testament, true);
-            } else {
-                this.switchView('homeView', true);
-            }
-        } else if (this.state.currentView === 'bookView') {
-            this.switchView('homeView', true);
-        }
-    },
-
-restoreFromHistory(state) {
-        if (!state || state.view === 'homeView') {
-            this.state.testament = null;
-            this.state.book = null;
-            this.state.chapter = null;
-            this.switchView('homeView', true);
-            this.closeSearch();
-            return;
-        }
-
-        // Close search if we are navigating somewhere else
-        this.closeSearch();
-
-        // Restore state
-        this.state.testament = state.testament || null;
-
-        // Restore book if we have testament
-        if (state.testament && state.book) {
-            const books = DataManager.getTestamentBooks(state.testament);
-            this.state.book = books.find(b => b.name === state.book.name) || null;
-        } else {
-            this.state.book = null;
-        }
-
-        // Restore chapter if we have book
-        if (this.state.book && state.chapter) {
-            this.state.chapter = this.state.book.chapters.find(c => c.number === state.chapter.number) || null;
-        } else {
-            this.state.chapter = null;
-        }
-
-        // Navigate to the appropriate view
-        if (state.view === 'verseView' && this.state.chapter) {
-            this.openVerseView(this.state.chapter, 1, true);
-        } else if (state.view === 'verseListView' && this.state.chapter) {
-            this.openVerseList(this.state.chapter, true);
-        } else if (state.view === 'chapterView' && this.state.book) {
-            this.openChapterList(this.state.book, true);
-        } else if (state.view === 'bookView' && this.state.testament) {
-            this.openBookList(this.state.testament, true);
-        } else {
-            this.switchView('homeView', true);
-        }
-    },
-
-renderHome() {
+    renderHome() {
         this.switchView('homeView');
     },
 
-openBookList(testament, skipHistory = false) {
+    openBookList(testament, skipHistory = false) {
         this.captureNavigationScroll();
         this.state.testament = testament;
         this.state.book = null;
@@ -374,96 +293,111 @@ openBookList(testament, skipHistory = false) {
         this.state.targetVerseNum = null;
         this.els.testamentTitle.textContent = testament;
 
-        const books = DataManager.getTestamentBooks(testament);
-        this.els.bookList.innerHTML = '';
+        const books = testament === 'All books' ? DataManager.books : DataManager.getTestamentBooks(testament);
+        document.querySelectorAll('[data-filter]').forEach(button => {
+            button.setAttribute('aria-pressed', String(button.dataset.filter === testament));
+        });
+        const items = document.createDocumentFragment();
 
         books.forEach((book, index) => {
-            const div = document.createElement('div');
-            div.className = 'grid-item';
-            div.textContent = book.name;
-            this.bindScrollAwareTap(div, () => this.openChapterList(book));
-            div.dataset.index = index;
-            div.dataset.type = 'book';
-            div.data = book;
+            const button = document.createElement('button');
+            button.className = 'grid-item';
+            button.textContent = book.name;
+            const count = document.createElement('small');
+            count.textContent = book.chapters.length;
+            count.setAttribute('aria-hidden', 'true');
+            button.appendChild(count);
+            button.title = book.chapters.length === 1 ? '1 chapter' : book.chapters.length + ' chapters';
+            button.addEventListener('click', () => this.openChapterList(book));
+            button.dataset.index = index;
+            button.dataset.type = 'book';
+            button.data = book;
 
             // Bind nimble trigger for long press navigation
-            this.bindNimbleTrigger(div, {
+            this.bindNimbleTrigger(button, {
                 testament: testament,
                 book: book
             });
 
-            this.els.bookList.appendChild(div);
+            items.appendChild(button);
         });
 
+        this.els.bookList.replaceChildren(items);
         this.switchView('bookView', skipHistory);
     },
 
-openChapterList(book, skipHistory = false) {
+    openChapterList(book, skipHistory = false) {
         this.captureNavigationScroll();
+        this.state.testament = this.getTestamentForBook(book.name);
         this.state.book = book;
         this.state.chapter = null;
         this.state.targetVerseNum = null;
         this.els.bookTitle.textContent = book.name;
 
-        this.els.chapterList.innerHTML = '';
+        const items = document.createDocumentFragment();
         book.chapters.forEach((chapter, index) => {
-            const div = document.createElement('div');
-            div.className = 'grid-item';
-            div.textContent = `ch. ${chapter.number}`;
-            this.bindScrollAwareTap(div, () => this.openVerseList(chapter));
-            div.dataset.index = index;
-            div.dataset.type = 'chapter';
-            div.data = chapter;
+            const button = document.createElement('button');
+            button.className = 'grid-item';
+            button.textContent = chapter.number;
+            button.setAttribute('aria-label', `Chapter ${chapter.number}`);
+            button.addEventListener('click', () => this.openVerseList(chapter));
+            button.dataset.index = index;
+            button.dataset.type = 'chapter';
+            button.data = chapter;
 
             // Bind nimble trigger for long press navigation
-            this.bindNimbleTrigger(div, {
+            this.bindNimbleTrigger(button, {
                 testament: this.state.testament,
                 book: book,
                 chapter: chapter
             });
 
-            this.els.chapterList.appendChild(div);
+            items.appendChild(button);
         });
 
+        this.els.chapterList.replaceChildren(items);
         this.switchView('chapterView', skipHistory);
     },
 
-openVerseList(chapter, skipHistory = false) {
+    openVerseList(chapter, skipHistory = false) {
         this.captureNavigationScroll();
         this.state.chapter = chapter;
         this.state.targetVerseNum = null;
         this.els.verseListTitle.textContent = `${this.state.book.name} ${chapter.number}`;
 
-        this.els.verseList.innerHTML = '';
+        const items = document.createDocumentFragment();
         chapter.verses.forEach((verse, index) => {
-            const div = document.createElement('div');
-            div.className = 'grid-item';
-            div.textContent = `v. ${verse.number}`;
-            this.bindScrollAwareTap(div, () => this.openVerseView(chapter, verse.number));
-            div.dataset.index = index;
-            div.dataset.type = 'verse';
-            div.data = verse;
+            const button = document.createElement('button');
+            button.className = 'grid-item';
+            button.textContent = verse.number;
+            button.setAttribute('aria-label', `Verse ${verse.number}`);
+            button.addEventListener('click', () => this.openVerseView(chapter, verse.number));
+            button.dataset.index = index;
+            button.dataset.type = 'verse';
+            button.data = verse;
 
             // Bind nimble trigger for long press navigation
-            this.bindNimbleTrigger(div, {
+            this.bindNimbleTrigger(button, {
                 testament: this.state.testament,
                 book: this.state.book,
                 chapter: chapter,
                 verse: verse.number
             });
 
-            this.els.verseList.appendChild(div);
+            items.appendChild(button);
         });
 
+        this.els.verseList.replaceChildren(items);
         this.switchView('verseListView', skipHistory);
     },
 
-openVerseView(chapter, targetVerseNum = 1, skipHistory = false, skipAutoScroll = false, highlightRange = null) {
+    openVerseView(chapter, targetVerseNum = 1, skipHistory = false, skipAutoScroll = false, highlightRange = null) {
         this.captureNavigationScroll();
         this.state.chapter = chapter;
         this.state.targetVerseNum = targetVerseNum; // Track for tab labels
         this.state.targetVerseRangeEnd = null; // Reset range end
         this.els.chapterTitle.textContent = `${this.state.book.name} ${chapter.number}`;
+        this.els.chapterTitle.classList.toggle('long-title', this.els.chapterTitle.textContent.length > 11);
         const passageRange = highlightRange?.range || (highlightRange ? this.normalizePassageRange(
             this.createPassageRef(this.state.book, chapter, highlightRange.start),
             this.createPassageRef(this.state.book, chapter, highlightRange.end)
@@ -480,7 +414,6 @@ openVerseView(chapter, targetVerseNum = 1, skipHistory = false, skipAutoScroll =
             rangeStart: null,
             rangeEnd: null
         };
-        this.hideToolbar();
 
         this.els.verseContent.innerHTML = '';
         if (passageSegments) {
@@ -529,38 +462,14 @@ openVerseView(chapter, targetVerseNum = 1, skipHistory = false, skipAutoScroll =
             }
         }
 
-        // Set navigation cooldown to prevent the tap that triggered navigation
-        // from also selecting a verse in the newly rendered view
-        this.state.navigationCooldown = true;
-        setTimeout(() => {
-            this.state.navigationCooldown = false;
-        }, 150);
-
         this.switchView('verseView', skipHistory);
-        this.updateCollectionSaveButton();
-
-        // Only auto-scroll if not restoring tab scroll position
+        this.updateCopyButtonState();
         if (!skipAutoScroll) {
-            setTimeout(() => {
-                const scrollTarget = targetVerseNum;
-                const el = document.getElementById(passageSegments
-                    ? `verse-${passageRange.start.bookName}-${chapter.number}-${scrollTarget}`
-                    : `verse-${scrollTarget}`);
-                if (el && this.els.verseContent) {
-                    // Safe scrolling that doesn't trigger mobile browser top-bar hide bugs
-                    // by strictly scrolling the container, not the document.
-                    const container = this.els.verseContent;
-
-                    // Calculate center position relative to the container
-                    const targetTop = el.offsetTop;
-                    const centerOffset = (container.clientHeight / 2) - (el.clientHeight / 2);
-
-                    container.scrollTo({
-                        top: Math.max(0, targetTop - centerOffset),
-                        behavior: 'smooth'
-                    });
-                }
-            }, 100);
+            const container = this.els.verseContent;
+            const target = container.querySelector('.passage-start, .nimble-target');
+            container.scrollTop = target
+                ? Math.max(0, target.offsetTop - (container.clientHeight - target.clientHeight) / 2)
+                : 0;
         }
 
         // Initialize audio for this chapter
@@ -573,21 +482,34 @@ openVerseView(chapter, targetVerseNum = 1, skipHistory = false, skipAutoScroll =
         }
     },
 
-createVerseElement(verse, ref = null) {
+    createVerseElement(verse, ref = null) {
         const p = document.createElement('div');
         p.className = 'verse';
         p.id = ref ? `verse-${ref.bookName}-${ref.chapterNumber}-${verse.number}` : `verse-${verse.number}`;
         p.dataset.verseNumber = verse.number;
-        p.dataset.testament = this.state.testament;
+        p.dataset.testament = ref ? this.getTestamentForBook(ref.bookName) : this.state.testament;
         p.dataset.bookName = ref?.bookName || this.state.book.name;
         p.dataset.chapterNumber = ref?.chapterNumber || this.state.chapter.number;
-        p.innerHTML = `<span class="verse-num">${verse.number}</span>${verse.text}`;
-        this.bindVerseSelection(p, verse);
+        p.verse = verse;
+        const number = document.createElement('span');
+        number.className = 'verse-num';
+        number.textContent = verse.number;
+        if (verse.text) {
+            const text = document.createElement('button');
+            text.className = 'verse-text';
+            text.setAttribute('aria-pressed', 'false');
+            text.append(number, ' ', verse.text);
+            p.appendChild(text);
+            this.bindVerseSelection(p, verse);
+        } else {
+            p.classList.add('omitted');
+            p.append(number, 'Verse omitted in the ESV.');
+        }
         this.updateVerseCollectionMarker(p);
         return p;
     },
 
-getPassageSegments(range) {
+    getPassageSegments(range) {
         const normalized = this.normalizePassageRange(range.start, range.end);
         const books = DataManager.books || [];
         const startBookIndex = books.findIndex(book => book.name === normalized.start.bookName);
@@ -623,7 +545,7 @@ getPassageSegments(range) {
         return segments;
     },
 
-renderPassageRangeSegments(segments) {
+    renderPassageRangeSegments(segments) {
         segments.forEach((segment, segmentIndex) => {
             if (segmentIndex > 0) {
                 const heading = document.createElement('div');
@@ -643,7 +565,7 @@ renderPassageRangeSegments(segments) {
         });
     },
 
-applyRenderedPassageHighlight(range) {
+    applyRenderedPassageHighlight(range) {
         const verses = Array.from(this.els.verseContent.querySelectorAll('.verse')).filter(el => {
             const ref = {
                 bookName: el.dataset.bookName,

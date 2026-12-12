@@ -1,6 +1,9 @@
 globalThis.AppCollections = {
     collectionStorageKey: 'nimbleBibleCollections',
-    collectionBookmarkIcon: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+
+    collectionIcon(name) {
+        return `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+    },
 
     collectionElement(tag, className = '', text = '') {
         const element = document.createElement(tag);
@@ -9,64 +12,41 @@ globalThis.AppCollections = {
         return element;
     },
 
-    initCollections() {
-        this.loadCollections();
-        document.querySelectorAll('.view .header').forEach(header => {
-            if (header.querySelector('.menu-btn')) return;
-            const button = this.collectionElement('button', 'menu-btn');
-            button.type = 'button';
-            button.setAttribute('aria-label', 'Open menu');
-            button.setAttribute('aria-controls', 'library-dialog');
-            button.setAttribute('aria-expanded', 'false');
-            button.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-            button.addEventListener('click', () => this.openLibrary());
-            header.prepend(button);
-        });
-
-        const library = document.createElement('dialog');
-        library.id = 'library-dialog';
-        library.className = 'library-dialog';
-        library.setAttribute('aria-labelledby', 'library-title');
-        library.innerHTML = `
+    collectionDialog(id, title) {
+        const dialog = this.collectionElement('dialog', 'collection-dialog');
+        dialog.id = id;
+        dialog.setAttribute('aria-labelledby', `${id}-title`);
+        dialog.innerHTML = `
             <div class="library-shell">
-                <div class="library-heading"><h2 id="library-title">NimbleBible</h2><button class="panel-close" aria-label="Close menu">×</button></div>
-                <nav class="library-nav" aria-label="Main menu">
-                    <button data-library-page="collections">Collections</button>
-                    <button data-library-page="settings">Settings</button>
-                </nav>
+                <header class="library-heading">
+                    <button class="collection-icon-button collection-back" aria-label="Back to collections" hidden>${this.collectionIcon('arrow-left')}</button>
+                    <h2 id="${id}-title" tabindex="-1"></h2>
+                    <button class="collection-icon-button panel-close" aria-label="Close">${this.collectionIcon('x')}</button>
+                </header>
                 <p class="collection-message" data-collection-message role="alert" hidden></p>
                 <div class="library-content"></div>
             </div>`;
-        const save = document.createElement('dialog');
-        save.id = 'save-collection-dialog';
-        save.className = 'save-collection-dialog';
-        save.setAttribute('aria-labelledby', 'save-collection-title');
-        save.innerHTML = `
-            <div class="save-collection-shell">
-                <div class="library-heading"><h2 id="save-collection-title">Save to collection</h2><button class="panel-close" aria-label="Cancel saving">×</button></div>
-                <p class="collection-message" data-collection-message role="alert" hidden></p>
-                <div class="save-collection-content"></div>
-            </div>`;
-        for (const dialog of [library, save]) {
-            dialog.querySelector('.panel-close').addEventListener('click', () => dialog.close());
-            dialog.addEventListener('click', event => {
-                if (event.target === dialog) dialog.close();
-            });
-            this.els.app.appendChild(dialog);
-        }
-        library.addEventListener('close', () => {
-            document.querySelectorAll('.menu-btn').forEach(button => button.setAttribute('aria-expanded', 'false'));
+        dialog.querySelector('h2').textContent = title;
+        dialog.querySelector('.panel-close').addEventListener('click', () => dialog.close());
+        dialog.querySelector('.collection-back').addEventListener('click', () => this.renderLibrary('collections'));
+        dialog.addEventListener('click', event => {
+            if (event.target === dialog) dialog.close();
         });
-        library.querySelectorAll('[data-library-page]').forEach(button => {
-            button.addEventListener('click', () => this.renderLibrary(button.dataset.libraryPage));
-        });
-        this.els.libraryDialog = library;
-        this.els.saveCollectionDialog = save;
+        this.els.app.appendChild(dialog);
+        return dialog;
+    },
+
+    initCollections() {
+        this.loadCollections();
+        this.els.libraryDialog = this.collectionDialog('library-dialog', 'Collections');
+        this.els.saveCollectionDialog = this.collectionDialog('save-collection-dialog', 'Save to collection');
         const status = this.collectionElement('div', 'collection-status');
         status.id = 'collection-status';
         status.setAttribute('role', 'status');
         status.setAttribute('aria-live', 'polite');
         this.els.app.appendChild(status);
+        // Clear a previous toast before handling the next control, including keyboard clicks.
+        this.els.app.addEventListener('click', () => status.classList.remove('visible'), true);
         this.applyCollectionSettings();
     },
 
@@ -90,6 +70,7 @@ globalThis.AppCollections = {
                     showMarkers: saved.settings?.showMarkers !== false,
                     textSize: ['small', 'standard', 'large'].includes(saved.settings?.textSize) ? saved.settings.textSize : 'standard'
                 };
+                if (saved.settings?.textFont === 'sans') this.state.collectionSettings.textFont = 'sans';
             }
         } catch (error) {
             console.error('Could not load collections:', error);
@@ -108,10 +89,13 @@ globalThis.AppCollections = {
             this.collectionError('Couldn’t save your changes. Your device storage may be full.');
             return false;
         }
+        const collectionsChanged = collections !== this.state.collections;
+        const markersChanged = settings.showMarkers !== this.state.collectionSettings.showMarkers;
         this.state.collections = collections;
         this.state.collectionSettings = settings;
-        this.rebuildCollectionIndex();
-        this.applyCollectionSettings();
+        if (collectionsChanged) this.rebuildCollectionIndex();
+        this.applyCollectionSettings(collectionsChanged || markersChanged);
+        if (collectionsChanged) this.updateDailyBookmark?.();
         return true;
     },
 
@@ -132,6 +116,11 @@ globalThis.AppCollections = {
         this.collectionStatusTimer = setTimeout(() => status.classList.remove('visible'), 3000);
     },
 
+    collectionId() {
+        // Mobile browsers can lack randomUUID when the app is served over a local network.
+        return crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
+    },
+
     createCollection(name, range = null) {
         name = name.trim();
         if (!name || name.length > 80) {
@@ -143,8 +132,8 @@ globalThis.AppCollections = {
             return null;
         }
         if (range && !this.validCollectionRange(range)) return null;
-        const collection = { id: crypto.randomUUID(), name, passages: [] };
-        if (range) collection.passages.push({ id: crypto.randomUUID(), ...this.normalizePassageRange(range.start, range.end) });
+        const collection = { id: this.collectionId(), name, passages: [] };
+        if (range) collection.passages.push({ id: this.collectionId(), ...this.normalizePassageRange(range.start, range.end) });
         return this.commitCollections([...this.state.collections, collection]) ? collection : null;
     },
 
@@ -152,11 +141,15 @@ globalThis.AppCollections = {
         const collection = this.state.collections.find(item => item.id === collectionId);
         if (!collection || !this.validCollectionRange(range)) return false;
         const normalized = this.normalizePassageRange(range.start, range.end);
-        if (collection.passages.some(passage => this.isSamePassagePoint(passage.start, normalized.start) &&
-            this.isSamePassagePoint(passage.end, normalized.end))) return true;
-        const passage = { id: crypto.randomUUID(), ...normalized };
+        if (this.collectionHasPassage(collection, normalized)) return true;
+        const passage = { id: this.collectionId(), ...normalized };
         return this.commitCollections(this.state.collections.map(item => item.id === collectionId
             ? { ...item, passages: [...item.passages, passage] } : item));
+    },
+
+    collectionHasPassage(collection, range) {
+        return collection.passages.some(passage => this.isSamePassagePoint(passage.start, range.start) &&
+            this.isSamePassagePoint(passage.end, range.end));
     },
 
     collectionVerseKey(ref) {
@@ -199,9 +192,11 @@ globalThis.AppCollections = {
         const button = this.els.saveCollectionBtn;
         if (!button) return;
         const range = this.getCollectionSaveRange();
-        const bookmarked = !!range && this.state.collections.some(collection =>
-            collection.passages.some(passage => this.comparePassageRefs(passage.start, range.start) <= 0 &&
-                this.comparePassageRefs(passage.end, range.end) >= 0));
+        const memberships = range && this.collectionVerseIndex?.get(this.collectionVerseKey(range.start));
+        const bookmarked = !!memberships?.size && (this.isSamePassagePoint(range.start, range.end) ||
+            this.state.collections.some(collection => memberships.has(collection.id) &&
+                collection.passages.some(passage => this.comparePassageRefs(passage.start, range.start) <= 0 &&
+                    this.comparePassageRefs(passage.end, range.end) >= 0)));
         button.disabled = !range;
         button.classList.toggle('bookmarked', bookmarked);
         button.setAttribute('aria-pressed', String(bookmarked));
@@ -218,7 +213,7 @@ globalThis.AppCollections = {
         const names = this.state.collections.filter(collection => ids.has(collection.id)).map(collection => collection.name);
         const marker = this.collectionElement('button', 'verse-collection-marker');
         marker.type = 'button';
-        marker.innerHTML = this.collectionBookmarkIcon;
+        marker.innerHTML = this.collectionIcon('bookmark');
         marker.title = `In ${names.join(', ')}`;
         marker.setAttribute('aria-label', `Saved in ${names.join(', ')}. View collections`);
         for (const type of ['touchstart', 'touchend', 'mousedown', 'mouseup']) {
@@ -232,9 +227,11 @@ globalThis.AppCollections = {
         element.appendChild(marker);
     },
 
-    applyCollectionSettings() {
+    applyCollectionSettings(refreshMarkers = true) {
         const settings = this.state.collectionSettings || { showMarkers: true, textSize: 'standard' };
         document.documentElement.style.setProperty('--reading-font-size', { small: '1rem', standard: '1.1rem', large: '1.3rem' }[settings.textSize]);
+        document.documentElement.style.setProperty('--reading-font-family', settings.textFont === 'sans' ? 'var(--sans)' : 'var(--serif)');
+        if (!refreshMarkers) return;
         this.els.verseContent?.querySelectorAll('.verse').forEach(element => this.updateVerseCollectionMarker(element));
         this.updateCollectionSaveButton();
     },
@@ -251,7 +248,6 @@ globalThis.AppCollections = {
     openLibrary(page = 'collections', context = null) {
         this.renderLibrary(page, context);
         if (!this.els.libraryDialog.open) this.els.libraryDialog.showModal();
-        document.querySelectorAll('.menu-btn').forEach(button => button.setAttribute('aria-expanded', 'true'));
     },
 
     collectionCreateForm(onCreate, saveRange = null) {
@@ -261,12 +257,15 @@ globalThis.AppCollections = {
         input.name = 'collectionName';
         input.required = true;
         input.maxLength = 80;
-        input.placeholder = 'e.g. Encouragement';
+        input.placeholder = 'e.g. Hope';
         input.autocomplete = 'off';
         label.appendChild(input);
         const button = this.collectionElement('button', 'collection-primary', saveRange ? 'Create & save' : 'Create');
         button.type = 'submit';
         form.append(label, button);
+        input.addEventListener('input', () => {
+            form.closest('dialog').querySelector('[data-collection-message]').hidden = true;
+        });
         form.addEventListener('submit', event => {
             event.preventDefault();
             const collection = this.createCollection(input.value, saveRange);
@@ -277,155 +276,215 @@ globalThis.AppCollections = {
 
     renderLibrary(page, context = null) {
         const dialog = this.els.libraryDialog;
-        dialog.querySelector('[data-collection-message]').hidden = true;
-        dialog.querySelectorAll('[data-library-page]').forEach(button => {
-            button.setAttribute('aria-current', button.dataset.libraryPage === (page === 'settings' ? 'settings' : 'collections') ? 'page' : 'false');
-        });
+        const title = dialog.querySelector('h2');
         const content = dialog.querySelector('.library-content');
+        const collection = page === 'detail' && this.state.collections.find(item => item.id === context);
+        if (page === 'detail' && !collection) return this.renderLibrary('collections');
+
+        dialog.querySelector('[data-collection-message]').hidden = true;
+        dialog.querySelector('.collection-back').hidden = page !== 'detail' && page !== 'memberships';
+        title.textContent = collection?.name || ({ settings: 'Settings', memberships: 'Saved in' })[page] || 'Collections';
         content.replaceChildren();
-        if (page === 'settings') {
-            content.appendChild(this.collectionElement('h3', '', 'Settings'));
-            const toggle = this.collectionElement('label', 'collection-setting');
-            const checkbox = document.createElement('input');
-            checkbox.type = 'checkbox';
-            checkbox.checked = this.state.collectionSettings.showMarkers;
-            toggle.append(this.collectionElement('span', '', 'Show collection markers beside verses'), checkbox);
-            checkbox.addEventListener('change', () => {
-                if (!this.commitCollections(this.state.collections, { ...this.state.collectionSettings, showMarkers: checkbox.checked })) {
-                    checkbox.checked = this.state.collectionSettings.showMarkers;
-                }
-            });
-            const sizeLabel = this.collectionElement('label', 'collection-setting', 'Reading text size');
-            const select = document.createElement('select');
-            for (const [value, name] of [['small', 'Small'], ['standard', 'Standard'], ['large', 'Large']]) {
-                const option = this.collectionElement('option', '', name);
-                option.value = value;
-                select.appendChild(option);
+        content.scrollTop = 0;
+        if (page === 'settings') this.renderReadingSettings(content);
+        else if (collection) this.renderCollectionDetail(content, collection);
+        else this.renderCollectionList(content, context);
+        if (dialog.open) title.focus();
+    },
+
+    renderReadingSettings(content) {
+        content.innerHTML = `
+            <form class="reading-settings">
+                <fieldset>
+                    <legend>Appearance</legend>
+                    <div class="reading-options">
+                        <label><input type="radio" name="theme" value="light">${this.collectionIcon('sun')}Light</label>
+                        <label><input type="radio" name="theme" value="dark">${this.collectionIcon('moon')}Dark</label>
+                    </div>
+                </fieldset>
+                <fieldset>
+                    <legend>Reading font</legend>
+                    <div class="reading-options">
+                        <label><input type="radio" name="textFont" value="serif"><span>Serif</span></label>
+                        <label><input type="radio" name="textFont" value="sans">Sans serif</label>
+                    </div>
+                </fieldset>
+                <label class="collection-setting">Reading text size
+                    <select name="textSize">
+                        <option value="small">Small</option>
+                        <option value="standard">Standard</option>
+                        <option value="large">Large</option>
+                    </select>
+                </label>
+                <p class="reading-sample"></p>
+                <label class="collection-setting">Show saved verse markers
+                    <input type="checkbox" name="showMarkers" role="switch">
+                </label>
+                <p class="collection-muted">Tap a verse to select it, or hold and drag across several verses. Then choose Save or Copy.</p>
+                <p class="collection-muted">Collections and settings stay on this device.</p>
+            </form>`;
+        const form = content.querySelector('form');
+        form.querySelector('.reading-sample').textContent = DataManager.getChapter('Genesis', 1)?.verses[0]?.text || '';
+        const fields = form.elements;
+        const sync = () => {
+            fields.theme.value = document.documentElement.dataset.theme || 'light';
+            fields.textFont.value = this.state.collectionSettings.textFont || 'serif';
+            fields.textSize.value = this.state.collectionSettings.textSize;
+            fields.showMarkers.checked = this.state.collectionSettings.showMarkers;
+        };
+        sync();
+        form.addEventListener('change', event => {
+            content.closest('dialog').querySelector('[data-collection-message]').hidden = true;
+            if (event.target.name === 'theme') {
+                this.setTheme(fields.theme.value);
+                return;
             }
-            select.value = this.state.collectionSettings.textSize;
-            select.addEventListener('change', () => {
-                if (!this.commitCollections(this.state.collections, { ...this.state.collectionSettings, textSize: select.value })) {
-                    select.value = this.state.collectionSettings.textSize;
-                }
-            });
-            sizeLabel.appendChild(select);
-            content.append(toggle, sizeLabel, this.collectionElement('p', 'collection-muted', 'Collections and preferences are saved on this device.'));
-            return;
-        }
-        if (page === 'detail') {
-            const collection = this.state.collections.find(item => item.id === context);
-            if (!collection) return this.renderLibrary('collections');
-            const back = this.collectionElement('button', 'collection-text-button', '← All collections');
-            back.addEventListener('click', () => this.renderLibrary('collections'));
-            content.append(back, this.collectionElement('h3', 'collection-name', collection.name));
-            const openAll = this.collectionElement('button', 'collection-secondary', 'Open all passages as tabs');
-            openAll.disabled = collection.passages.length === 0;
-            openAll.addEventListener('click', () => this.openAllCollectionPassages(collection.id));
-            content.appendChild(openAll);
-            if (!collection.passages.length) content.appendChild(this.collectionElement('p', 'collection-muted', 'No passages yet. Highlight verses, then use Save to collection in the verse toolbar.'));
-            for (const passage of collection.passages) {
-                const card = this.collectionElement('div', 'collection-passage');
-                const open = this.collectionElement('button', 'collection-passage-open');
-                open.appendChild(this.collectionElement('strong', '', this.formatCollectionRange(passage)));
-                const preview = this.getPassageSegments(passage).flatMap(segment => segment.verses.map(verse => verse.text)).join(' ');
-                open.appendChild(this.collectionElement('span', 'collection-preview', preview.slice(0, 180) + (preview.length > 180 ? '…' : '')));
-                open.addEventListener('click', () => this.openCollectedPassage(passage));
-                const remove = this.collectionElement('button', 'collection-text-button', 'Remove');
-                remove.setAttribute('aria-label', `Remove ${this.formatCollectionRange(passage)} from ${collection.name}`);
-                remove.addEventListener('click', () => {
-                    if (this.commitCollections(this.state.collections.map(item => item.id === collection.id
-                        ? { ...item, passages: item.passages.filter(saved => saved.id !== passage.id) } : item))) {
-                        this.renderLibrary('detail', collection.id);
-                    }
-                });
-                card.append(open, remove);
-                content.appendChild(card);
-            }
-            const removeCollection = this.collectionElement('button', 'collection-text-button collection-delete', 'Delete collection');
-            removeCollection.addEventListener('click', () => {
-                if (!removeCollection.dataset.confirmed) {
-                    removeCollection.dataset.confirmed = 'true';
-                    removeCollection.textContent = 'Confirm delete collection';
-                    return;
-                }
-                if (this.commitCollections(this.state.collections.filter(item => item.id !== collection.id))) this.renderLibrary('collections');
-            });
-            content.appendChild(removeCollection);
-            return;
-        }
-        content.appendChild(this.collectionElement('h3', '', page === 'memberships' ? 'Saved in collections' : 'Collections'));
-        if (page === 'memberships') content.appendChild(this.collectionElement('p', 'collection-muted', this.formatCollectionRange({ start: context, end: context })));
-        else {
-            content.appendChild(this.collectionCreateForm(collection => this.renderLibrary('detail', collection.id)));
-            if (this.getCollectionSaveRange()) {
-                const save = this.collectionElement('button', 'collection-secondary', 'Save highlighted verses');
+            const settings = { textSize: fields.textSize.value, showMarkers: fields.showMarkers.checked };
+            if (fields.textFont.value === 'sans') settings.textFont = 'sans';
+            if (!this.commitCollections(this.state.collections, settings)) sync();
+        }, true);
+    },
+
+    collectionRow(collection, onClick, saving = false, saved = false) {
+        const row = this.collectionElement('button', 'collection-row');
+        row.innerHTML = `
+            <span class="collection-icon">${this.collectionIcon('bookmark')}</span>
+            <span><strong></strong><small class="collection-muted"></small></span>
+            ${this.collectionIcon(saved ? 'check' : saving ? 'plus' : 'chevron-right')}`;
+        const count = collection.passages.length;
+        row.querySelector('strong').textContent = collection.name;
+        row.querySelector('small').textContent = saved ? 'Already saved' : `${count} ${count === 1 ? 'passage' : 'passages'}`;
+        row.disabled = saved;
+        row.addEventListener('click', onClick);
+        return row;
+    },
+
+    renderCollectionList(content, ref) {
+        let collections = this.state.collections;
+        if (ref) {
+            const memberships = this.collectionVerseIndex.get(this.collectionVerseKey(ref));
+            collections = collections.filter(collection => memberships?.has(collection.id));
+            content.appendChild(this.collectionElement('p', 'collection-reference', this.formatCollectionRange({ start: ref, end: ref })));
+        } else {
+            const range = this.getCollectionSaveRange();
+            if (range) {
+                const save = this.collectionElement('button', 'collection-secondary', `Save ${this.formatCollectionRange(range)}`);
                 save.addEventListener('click', () => this.openSaveCollection());
                 content.appendChild(save);
             }
+            if (!collections.length) {
+                content.appendChild(this.collectionElement('p', 'collection-muted', 'Keep favorite passages together. Select a verse while reading and choose Save to add it here.'));
+            }
+            content.appendChild(this.collectionCreateForm(collection => this.renderLibrary('detail', collection.id)));
         }
-        const memberships = page === 'memberships' ? this.collectionVerseIndex.get(this.collectionVerseKey(context)) : null;
-        const collections = this.state.collections.filter(collection => !memberships || memberships.has(collection.id));
-        if (!collections.length) content.appendChild(this.collectionElement('p', 'collection-muted', 'Create your first collection to keep meaningful passages together.'));
         for (const collection of collections) {
-            const button = this.collectionElement('button', 'collection-row');
-            button.innerHTML = this.collectionBookmarkIcon;
-            const text = this.collectionElement('span');
-            text.append(this.collectionElement('strong', '', collection.name), this.collectionElement('small', 'collection-muted', `${collection.passages.length} saved ${collection.passages.length === 1 ? 'passage' : 'passages'}`));
-            button.append(text, this.collectionElement('span', 'collection-chevron', '›'));
-            button.addEventListener('click', () => this.renderLibrary('detail', collection.id));
-            content.appendChild(button);
+            content.appendChild(this.collectionRow(collection, () => this.renderLibrary('detail', collection.id)));
         }
     },
 
-    openSaveCollection() {
-        const range = this.getCollectionSaveRange();
+    collectionPreview({ start, end }) {
+        // Only a short excerpt of the first chapter is visible, even for long ranges.
+        const { verses } = DataManager.getChapter(start.bookName, start.chapterNumber);
+        const continues = end.bookName !== start.bookName || end.chapterNumber !== start.chapterNumber;
+        let excerpt = '';
+        for (const verse of verses) {
+            if (verse.number < start.verseNumber) continue;
+            if (!continues && verse.number > end.verseNumber) break;
+            excerpt += (excerpt ? ' ' : '') + verse.text;
+            if (excerpt.length > 180) return excerpt.slice(0, 180) + '…';
+        }
+        return excerpt + (continues ? '…' : '');
+    },
+
+    renderCollectionDetail(content, collection) {
+        const openAll = this.collectionElement('button', 'collection-secondary', 'Open all passages in tabs');
+        openAll.disabled = !collection.passages.length;
+        openAll.addEventListener('click', () => this.openAllCollectionPassages(collection.id));
+        content.appendChild(openAll);
+        if (!collection.passages.length) {
+            content.appendChild(this.collectionElement('p', 'collection-muted', 'No passages yet. Select a verse while reading and choose Save to add it to this collection.'));
+        }
+        for (const passage of collection.passages) {
+            const row = this.collectionElement('div', 'collection-passage');
+            const open = this.collectionElement('button', 'collection-passage-open');
+            const label = this.formatCollectionRange(passage);
+            const preview = this.collectionPreview(passage);
+            open.append(this.collectionElement('strong', '', label),
+                this.collectionElement('span', 'collection-preview', preview));
+            open.addEventListener('click', () => this.openCollectedPassage(passage));
+
+            const remove = this.collectionElement('button', 'collection-icon-button');
+            remove.innerHTML = this.collectionIcon('trash');
+            remove.title = 'Remove passage';
+            remove.setAttribute('aria-label', `Remove ${label} from ${collection.name}`);
+            remove.addEventListener('click', () => {
+                const remaining = collection.passages.filter(saved => saved.id !== passage.id);
+                const next = this.state.collections.map(item => item.id === collection.id ? { ...item, passages: remaining } : item);
+                if (!this.commitCollections(next)) return;
+
+                this.renderLibrary('detail', collection.id);
+                const notice = this.collectionElement('div', 'collection-undo', `Removed ${label}`);
+                const undo = this.collectionElement('button', '', 'Undo');
+                undo.addEventListener('click', () => {
+                    const restored = this.state.collections.map(item => item.id === collection.id ? collection : item);
+                    if (this.commitCollections(restored)) this.renderLibrary('detail', collection.id);
+                });
+                notice.appendChild(undo);
+                content.prepend(notice);
+                undo.focus();
+            });
+            row.append(open, remove);
+            content.appendChild(row);
+        }
+        const removeCollection = this.collectionElement('button', 'collection-delete', 'Delete collection');
+        removeCollection.addEventListener('click', () => {
+            if (!removeCollection.dataset.confirmed) {
+                removeCollection.dataset.confirmed = 'true';
+                removeCollection.textContent = 'Confirm deletion';
+                const cancel = this.collectionElement('button', 'collection-cancel', 'Cancel');
+                cancel.addEventListener('click', () => this.renderLibrary('detail', collection.id));
+                removeCollection.after(cancel);
+                cancel.focus();
+                return;
+            }
+            if (this.commitCollections(this.state.collections.filter(item => item.id !== collection.id))) this.renderLibrary('collections');
+        });
+        content.appendChild(removeCollection);
+    },
+
+    openSaveCollection(range = this.getCollectionSaveRange()) {
         if (!range) return;
         this.els.libraryDialog?.close();
         const dialog = this.els.saveCollectionDialog;
         dialog.querySelector('[data-collection-message]').hidden = true;
-        const content = dialog.querySelector('.save-collection-content');
-        content.replaceChildren(this.collectionElement('p', 'collection-range-label', this.formatCollectionRange(range)));
-        if (!this.state.collections.length) content.appendChild(this.collectionElement('p', 'collection-muted', 'Create a collection for these verses.'));
+        const content = dialog.querySelector('.library-content');
+        content.replaceChildren(this.collectionElement('p', 'collection-reference', this.formatCollectionRange(range)),
+            this.collectionElement('p', 'collection-preview', this.collectionPreview(range)));
         const finish = collection => {
             dialog.close();
             this.collectionStatus(`Saved to ${collection.name}`);
         };
         for (const collection of this.state.collections) {
-            const button = this.collectionElement('button', 'collection-row', collection.name);
-            button.addEventListener('click', () => {
+            content.appendChild(this.collectionRow(collection, () => {
                 if (this.addPassageToCollection(collection.id, range)) finish(collection);
-            });
-            content.appendChild(button);
+            }, true, this.collectionHasPassage(collection, range)));
         }
         content.appendChild(this.collectionCreateForm(finish, range));
         if (!dialog.open) dialog.showModal();
+        content.scrollTop = 0;
     },
 
     openCollectedPassage(passage) {
-        const book = this.findBook(passage.start.testament, passage.start.bookName);
-        const chapter = book?.chapters.find(item => item.number === passage.start.chapterNumber);
-        if (!chapter) return;
+        if (!this.validCollectionRange(passage)) return;
         this.els.libraryDialog.close();
-        this.createNewTab();
-        this.state.testament = passage.start.testament;
-        this.state.book = book;
-        this.openVerseView(chapter, passage.start.verseNumber, false, false, {
-            start: passage.start.verseNumber,
-            end: passage.end.verseNumber,
-            range: passage
-        });
-        const tab = this.state.tabs.find(item => item.id === this.state.activeTabId);
-        this.applyPassageRangeToTab(tab, passage);
-        this.renderTabs();
-        this.saveStateToLocalStorage();
-        return tab.id;
+        this.openPassageRangesInTabs([passage]);
+        return this.state.activeTabId;
     },
 
     openAllCollectionPassages(collectionId) {
         const collection = this.state.collections.find(item => item.id === collectionId);
-        if (!collection) return 0;
-        const tabIds = collection.passages.map(passage => this.openCollectedPassage(passage)).filter(id => id != null);
-        if (tabIds.length) this.switchTab(tabIds[0]);
-        return tabIds.length;
+        if (!collection?.passages.length) return 0;
+        this.els.libraryDialog.close();
+        return this.openPassageRangesInTabs(collection.passages);
     }
 };

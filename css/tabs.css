@@ -1,0 +1,232 @@
+/* Keep the strip out of the reader until there are multiple open tabs. */
+.tabs-bar {
+    flex: none;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+}
+
+.tabs-bar:not([data-count]), .tabs-bar[data-count="1"] { display: none; }
+
+@media (min-height: 431px) {
+    .tabs-bar:not(.hidden):not([data-count="1"]) ~ main #new-passage { display: none; }
+}
+
+@media (max-height: 430px) {
+    /* The main Tabs button remains available in short landscape windows. */
+    .tabs-bar { display: none; }
+}
+
+.tabs-inner {
+    max-width: var(--width);
+    width: var(--content-width);
+    margin-inline: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-block: 3px;
+}
+
+#tabs-container {
+    display: flex;
+    min-width: 0;
+    gap: 4px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+    padding-inline: 10px;
+    margin-inline: -10px;
+    scroll-padding-inline: 10px;
+    mask-image: linear-gradient(to right, transparent, black 10px, black calc(100% - 10px), transparent);
+}
+
+.tab-item, #new-tab-btn, .tab-options-popup button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    border-radius: 10px;
+    gap: 8px;
+    font-size: .875rem;
+    font-weight: 500;
+    min-height: 44px;
+}
+
+.tab-item, #new-tab-btn {
+    min-width: 40px;
+    min-height: 38px;
+    color: var(--muted);
+    -webkit-touch-callout: none;
+    user-select: none;
+}
+
+.tab-item {
+    padding: 0 14px;
+    max-width: min(260px, 63vw);
+}
+
+.tab-item:focus-visible, .tab-open-row button:focus-visible { outline-offset: -2px; }
+.tab-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-item.active { color: var(--accent); background: var(--tint); font-weight: 600; }
+.tab-item .icon { width: 15px; height: 15px; flex: none; }
+.tab-item:not(.active) .icon { display: none; }
+.tab-item.dragging { opacity: .6; cursor: grabbing; }
+.tab-item.tab-drop-target { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* The manager and editor share one set of controls and layout. */
+.tab-options-overlay {
+    --tab-inset: 28px;
+    --tab-danger: #aa3e31;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow);
+    width: min(490px, calc(100% - 32px));
+    max-width: none;
+    max-height: calc(100dvh - 48px);
+    border-radius: 20px;
+    margin: auto;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+[data-theme="dark"] .tab-options-overlay { --tab-danger: #f6a59d; }
+
+.tab-options-popup {
+    padding: 0 var(--tab-inset) max(14px, env(safe-area-inset-bottom));
+}
+
+.tab-dialog-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px calc(var(--tab-inset) - 10px) 14px var(--tab-inset);
+    margin: 0 calc(-1 * var(--tab-inset)) 18px;
+    border-bottom: 1px solid var(--line);
+}
+
+.tab-dialog-heading h2 {
+    font: 600 1.65rem/1.2 var(--serif);
+    letter-spacing: -.02em;
+    margin: 0;
+}
+
+.tab-options-popup .tab-options-cancel,
+.tab-options-popup .tab-edit,
+.tab-options-popup .tab-close {
+    width: 44px;
+    border-radius: 50%;
+    color: var(--muted);
+}
+
+.tab-open-list {
+    max-height: max(108px, 36dvh);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    margin-inline: -8px;
+}
+
+.tab-open-row {
+    display: flex;
+    align-items: center;
+    padding: 4px;
+    border-radius: 12px;
+    gap: 2px;
+}
+
+.tab-open-row:has([aria-current="page"]) { background: var(--tint); color: var(--accent); }
+.tab-open-row .tab-open-link { flex: 1; text-align: start; padding-inline: 10px; min-width: 0; gap: 12px; }
+.tab-open-link[aria-current="page"] { font-weight: 600; }
+.tab-open-link span { flex: 1; overflow-wrap: anywhere; }
+.tab-options-popup .icon { flex: none; width: 18px; height: 18px; }
+.tab-options-popup .tab-options-cancel .icon { width: 20px; height: 20px; }
+.tab-options-popup .tab-add {
+    width: 100%;
+    margin-block: 12px 20px;
+    border: 1px solid var(--line);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.tab-passages-form label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 600;
+    font-size: .875rem;
+}
+
+.passage-edit-row { display: flex; gap: 8px; }
+.passage-edit-row input {
+    min-width: 0;
+    flex: 1;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    font: 400 1rem/1.25 var(--sans);
+    background: var(--paper);
+    color: var(--ink);
+}
+
+.passage-edit-row input::placeholder { color: var(--muted); opacity: 1; }
+.passage-edit-row input[aria-invalid="true"] { border-color: var(--tab-danger); }
+.passage-edit-error { margin: 8px 0 0; color: var(--tab-danger); font-size: .875rem; }
+.tab-options-popup .tab-submit {
+    min-height: 46px;
+    padding: 10px 16px;
+    font-weight: 600;
+    color: var(--on-accent);
+    background: var(--accent);
+}
+
+.tab-dialog-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px;
+    margin-top: 22px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    color: var(--accent);
+}
+
+.tab-options-popup .tab-danger { color: var(--tab-danger); }
+.tab-options-popup button:disabled { opacity: .52; }
+
+@media (hover: hover) {
+    .tab-item:hover, #new-tab-btn:hover,
+    .tab-options-cancel:hover, .tab-edit:hover, .tab-close:enabled:hover, .tab-add:hover {
+        color: var(--accent);
+        background: var(--tint);
+    }
+    .tab-open-link:hover { color: var(--accent); }
+    .tab-close:enabled:hover { color: var(--tab-danger); }
+    .tab-submit:enabled:hover { filter: brightness(.94); }
+    .tab-dialog-footer button:enabled:hover { text-decoration: underline; }
+}
+
+@media (max-width: 560px) {
+    .tab-item, #new-tab-btn { min-height: 44px; min-width: 44px; }
+    .tabs-inner { padding-block: 2px; }
+    .tab-options-overlay {
+        --tab-inset: 20px;
+        width: 100%;
+        max-height: calc(100dvh - max(16px, env(safe-area-inset-top)));
+        border-radius: 20px 20px 0 0;
+        margin: auto 0 0;
+    }
+    .tab-dialog-heading { padding-block: 12px; margin-bottom: 14px; }
+    .tab-dialog-heading h2 { font-size: 1.45rem; }
+    .tab-options-popup .tab-submit { padding-inline: 12px; }
+}
+
+@media (max-width: 350px) {
+    .passage-edit-row { flex-direction: column; }
+    .passage-edit-row input { flex: none; width: 100%; min-height: 46px; }
+    .tab-dialog-footer button { font-size: .8125rem; }
+}
+
+@media (max-height: 620px) {
+    .tab-dialog-heading { padding-block: 8px; margin-bottom: 10px; }
+    .tab-options-popup .tab-add { margin-block: 8px 14px; }
+    .tab-dialog-footer { margin-top: 14px; padding-top: 8px; }
+    .tab-open-list { max-height: max(108px, calc(100dvh - 380px)); }
+}

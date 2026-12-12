@@ -1,5 +1,5 @@
 globalThis.AppVerseSelection = {
-bindVerseSelection(verseEl, verse) {
+    bindVerseSelection(verseEl, verse) {
         let pressTimer;
         let isLongPress = false;
         let startX = 0;
@@ -25,6 +25,15 @@ bindVerseSelection(verseEl, verse) {
         };
 
         const handleStart = (e) => {
+            if (e.button > 0 || e.touches?.length > 1) return;
+            if (e.shiftKey) {
+                const selection = this.state.verseSelection;
+                const anchor = document.getElementById(selection.singleSelectedId || selection.rangeAnchorId);
+                if (anchor) {
+                    this.setVerseRangeSelection(Number(anchor.dataset.verseNumber), verse.number, anchor, verseEl);
+                    return;
+                }
+            }
             hasMoved = false;
             isLongPress = false;
             isRangeDragActive = false;
@@ -91,18 +100,6 @@ bindVerseSelection(verseEl, verse) {
         const handleEnd = (e) => {
             clearTimeout(pressTimer);
 
-            // Ignore if in navigation cooldown (prevents accidental selection when switching views)
-            if (this.state.navigationCooldown) {
-                stopMouseTracking();
-                hasMoved = false;
-                isLongPress = false;
-                isRangeDragActive = false;
-                rangeAnchorVerse = null;
-                lastDraggedVerse = null;
-                hasDraggedRange = false;
-                return;
-            }
-
             if (isRangeDragActive) {
                 if (e.cancelable) {
                     e.preventDefault();
@@ -120,7 +117,7 @@ bindVerseSelection(verseEl, verse) {
                         this.state.verseSelection.singleSelected = rangeAnchorVerse;
                         this.state.verseSelection.singleSelectedId = anchorEl.id;
                         anchorEl.classList.add('selected');
-                        this.showToolbar();
+                        this.syncSelection();
                     }
                 }
 
@@ -179,6 +176,16 @@ bindVerseSelection(verseEl, verse) {
             window.removeEventListener('mouseup', handleEnd);
         };
 
+        // Native keyboard and assistive clicks have no pointer press.
+        verseEl.querySelector('.verse-text').addEventListener('click', event => {
+            if (event.detail !== 0) return;
+            const selection = this.state.verseSelection;
+            const anchor = document.getElementById(selection.singleSelectedId || selection.rangeAnchorId);
+            if (event.shiftKey && anchor) {
+                this.setVerseRangeSelection(Number(anchor.dataset.verseNumber), verse.number, anchor, verseEl);
+            } else this.handleVerseSingleTap(verseEl, verse);
+        });
+
         // Touch events
         verseEl.addEventListener('touchstart', handleStart, { passive: true });
         verseEl.addEventListener('touchmove', handleMove, { passive: false });
@@ -199,12 +206,12 @@ bindVerseSelection(verseEl, verse) {
         });
     },
 
-getVerseElementFromPoint(x, y) {
+    getVerseElementFromPoint(x, y) {
         const target = document.elementFromPoint(x, y);
         return target ? target.closest('.verse') : null;
     },
 
-getClosestVerseElementForPoint(x, y) {
+    getClosestVerseElementForPoint(x, y) {
         const directHit = this.getVerseElementFromPoint(x, y);
         if (directHit) return directHit;
 
@@ -229,7 +236,7 @@ getClosestVerseElementForPoint(x, y) {
         return closest;
     },
 
-updateVerseRangeDragFromPoint(anchorVerse, point) {
+    updateVerseRangeDragFromPoint(anchorVerse, point) {
         const hoveredVerseEl = this.getClosestVerseElementForPoint(point.x, point.y);
         if (!hoveredVerseEl) return null;
 
@@ -237,11 +244,13 @@ updateVerseRangeDragFromPoint(anchorVerse, point) {
         if (Number.isNaN(hoveredVerseNum)) return null;
 
         const anchorEl = document.getElementById(this.state.verseSelection.rangeAnchorId || `verse-${anchorVerse}`);
-        this.setVerseRangeSelection(anchorVerse, hoveredVerseNum, anchorEl, hoveredVerseEl);
+        const selection = this.state.verseSelection;
+        const lastId = selection.rangeStartId === selection.rangeAnchorId ? selection.rangeEndId : selection.rangeStartId;
+        if (hoveredVerseEl.id !== lastId) this.setVerseRangeSelection(anchorVerse, hoveredVerseNum, anchorEl, hoveredVerseEl);
         return hoveredVerseNum;
     },
 
-updateVerseRangeEdgeScroll(anchorVerse, point) {
+    updateVerseRangeEdgeScroll(anchorVerse, point) {
         const container = this.els.verseContent;
         if (!container) return;
 
@@ -268,7 +277,7 @@ updateVerseRangeEdgeScroll(anchorVerse, point) {
         }
     },
 
-startVerseRangeEdgeScroll() {
+    startVerseRangeEdgeScroll() {
         const scroll = () => {
             const dragState = this.state.verseRangeDrag;
             const container = this.els.verseContent;
@@ -293,7 +302,7 @@ startVerseRangeEdgeScroll() {
         this.state.verseRangeDrag.animationId = requestAnimationFrame(scroll);
     },
 
-stopVerseRangeEdgeScroll(resetPoint = true) {
+    stopVerseRangeEdgeScroll(resetPoint = true) {
         const dragState = this.state.verseRangeDrag;
         dragState.scrollDirection = 0;
 
@@ -308,7 +317,7 @@ stopVerseRangeEdgeScroll(resetPoint = true) {
         }
     },
 
-setVerseRangeSelection(anchorVerse, endVerse, anchorEl = null, endEl = null) {
+    setVerseRangeSelection(anchorVerse, endVerse, anchorEl = null, endEl = null) {
         if (anchorVerse === null || endVerse === null) return;
 
         this.state.verseSelection.singleSelected = null;
@@ -323,10 +332,10 @@ setVerseRangeSelection(anchorVerse, endVerse, anchorEl = null, endEl = null) {
         this.state.verseSelection.rangeStartId = (forward ? anchorEl : endEl)?.id || null;
         this.state.verseSelection.rangeEndId = (forward ? endEl : anchorEl)?.id || null;
         this.updateVerseRangeSelection();
-        this.showToolbar();
+        this.syncSelection();
     },
 
-handleVerseSingleTap(verseEl, verse) {
+    handleVerseSingleTap(verseEl, verse) {
         const verseNum = parseInt(verseEl.dataset.verseNumber);
 
         // If we have a range selection, clear it first
@@ -340,7 +349,7 @@ handleVerseSingleTap(verseEl, verse) {
             this.state.verseSelection.singleSelected = null;
             this.state.verseSelection.singleSelectedId = null;
             verseEl.classList.remove('selected');
-            this.hideToolbar();
+            this.syncSelection();
         } else {
             // Deselect previous single selection
             if (this.state.verseSelection.singleSelected !== null) {
@@ -352,11 +361,11 @@ handleVerseSingleTap(verseEl, verse) {
             this.state.verseSelection.singleSelected = verseNum;
             this.state.verseSelection.singleSelectedId = verseEl.id;
             verseEl.classList.add('selected');
-            this.showToolbar();
+            this.syncSelection();
         }
     },
 
-handleVerseLongPress(verseEl) {
+    handleVerseLongPress(verseEl) {
         const verseNum = parseInt(verseEl.dataset.verseNumber, 10);
         if (Number.isNaN(verseNum)) {
             return null;
@@ -366,7 +375,7 @@ handleVerseLongPress(verseEl) {
         return verseNum;
     },
 
-updateVerseRangeSelection() {
+    updateVerseRangeSelection() {
         // Clear all selections first
         document.querySelectorAll('.verse').forEach(el => {
             el.classList.remove('selected', 'range-selected', 'range-start', 'range-middle', 'range-end');
@@ -411,7 +420,7 @@ updateVerseRangeSelection() {
         }
     },
 
-clearVerseSelection() {
+    clearVerseSelection() {
         document.querySelectorAll('.verse').forEach(el => {
             el.classList.remove('selected', 'range-selected', 'range-start', 'range-middle', 'range-end');
         });
@@ -420,30 +429,27 @@ clearVerseSelection() {
             rangeStart: null,
             rangeEnd: null
         };
-        this.hideToolbar();
+        this.syncSelection();
     },
 
-showToolbar() {
-        // Update copy button state when showing toolbar context
+    syncSelection() {
         this.updateCopyButtonState();
-        if (this.hasVerseSelection()) {
-            this.setToolbarExpanded(true, false);
-        }
+        const changed = '.verse:is(.selected,.range-selected) .verse-text[aria-pressed="false"], ' +
+            '.verse:not(.selected,.range-selected) .verse-text[aria-pressed="true"]';
+        this.els.verseContent.querySelectorAll(changed).forEach(button => {
+            button.setAttribute('aria-pressed', String(button.parentElement.matches('.selected, .range-selected')));
+        });
     },
 
-hideToolbar() {
-        // Update copy button state (will disable it)
-        this.updateCopyButtonState();
-        if (!this.hasVerseSelection() && !this.state.toolbarPinnedByUser) {
-            this.setToolbarExpanded(false, false);
-        }
-    },
-
-copySelectedVerses() {
+    copySelectedVerses() {
         const selection = this.state.verseSelection;
         let textToCopy = '';
 
-        if (selection.singleSelectedId || selection.rangeStartId) {
+        if (!this.hasVerseSelection()) {
+            const range = this.getCollectionSaveRange();
+            if (range) textToCopy = this.formatCollectionRange(range) + ' ' +
+                this.getPassageSegments(range).flatMap(segment => segment.verses.map(verse => verse.text)).join(' ');
+        } else if (selection.singleSelectedId || selection.rangeStartId) {
             const startEl = document.getElementById(selection.singleSelectedId || selection.rangeStartId);
             const endEl = document.getElementById(selection.singleSelectedId || selection.rangeEndId);
             if (!startEl || !endEl) return;
@@ -476,31 +482,36 @@ copySelectedVerses() {
             }
         }
 
-        if (textToCopy) {
-            // Copy to clipboard
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(textToCopy).catch(err => {
-                    console.error('Failed to copy text:', err);
-                    this.fallbackCopyText(textToCopy);
-                });
-            } else {
-                this.fallbackCopyText(textToCopy);
-            }
-        }
+        if (textToCopy) this.copyText(textToCopy, 'Passage copied');
     },
 
-fallbackCopyText(textToCopy) {
+    async copyText(value, successMessage = 'Copied') {
+        try {
+            await navigator.clipboard.writeText(value);
+        } catch {
+            if (!this.fallbackCopyText(value)) {
+                this.collectionStatus('Couldn’t copy. Check clipboard permissions.');
+                return;
+            }
+        }
+        this.collectionStatus(successMessage);
+    },
+
+    fallbackCopyText(value) {
         const textArea = document.createElement('textarea');
-        textArea.value = textToCopy;
+        textArea.value = value;
         textArea.style.position = 'fixed';
         textArea.style.opacity = '0';
-        document.body.appendChild(textArea);
+        const focus = document.activeElement;
+        (document.querySelector('dialog[open]') || document.body).appendChild(textArea);
         textArea.select();
         try {
-            document.execCommand('copy');
-        } catch (err) {
-            console.error('Fallback copy failed:', err);
+            return document.execCommand('copy');
+        } catch {
+            return false;
+        } finally {
+            textArea.remove();
+            focus?.focus({ preventScroll: true });
         }
-        document.body.removeChild(textArea);
     }
 };

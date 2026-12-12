@@ -1,8 +1,6 @@
-/**
- * AudioManager - Handles Web Speech API text-to-speech for Bible reading
- */
+/** Read one verse at a time using the device's speech synthesizer. */
 const AudioManager = {
-    // State
+    isSupported: false,
     isPlaying: false,
     isPaused: false,
     currentVerseIndex: 0,
@@ -11,261 +9,199 @@ const AudioManager = {
     voicesLoaded: false,
     preferredVoice: null,
 
-    // Callbacks
     onVerseChange: null,
     onProgressUpdate: null,
     onPlayStateChange: null,
+    onError: null,
 
-    /**
-     * Initialize the AudioManager
-     */
     init() {
-        // Load voices when available
-        if (speechSynthesis.onvoiceschanged !== undefined) {
-            speechSynthesis.onvoiceschanged = () => this.loadVoices();
-        }
+        const synth = globalThis.speechSynthesis;
+        this.isSupported = typeof globalThis.SpeechSynthesisUtterance === 'function' &&
+            ['speak', 'pause', 'resume', 'cancel'].every(method => typeof synth?.[method] === 'function');
+        if (!this.isSupported) return;
+
+        synth.addEventListener?.('voiceschanged', () => this.loadVoices());
         this.loadVoices();
     },
 
-    /**
-     * Load and cache available voices, preferring Microsoft Brian
-     */
     loadVoices() {
-        const voices = speechSynthesis.getVoices();
-        if (voices.length === 0) return;
-
-        this.voicesLoaded = true;
-
-        // Try to find Microsoft Brian Online (Natural) - English
-        this.preferredVoice = voices.find(v =>
-            v.name.includes('Microsoft Brian Online') ||
-            v.name.includes('Microsoft Brian')
-        );
-
-        // Fallback to any high-quality English voice
-        if (!this.preferredVoice) {
-            this.preferredVoice = voices.find(v =>
-                (v.lang === 'en-US' || v.lang === 'en-GB' || v.lang.startsWith('en')) &&
-                /neural|premium|natural|online/i.test(v.name)
-            );
+        // An empty initial list is normal. The default voice can still work.
+        let voices;
+        try {
+            voices = globalThis.speechSynthesis?.getVoices?.() || [];
+        } catch {
+            // Voice enumeration may be restricted even when speak() works.
+            voices = [];
         }
-
-        // Fallback to any English voice
-        if (!this.preferredVoice) {
-            this.preferredVoice = voices.find(v =>
-                v.lang === 'en-US' || v.lang === 'en-GB' || v.lang.startsWith('en')
-            );
-        }
-
-        console.log('Audio: Selected voice:', this.preferredVoice?.name || 'default');
+        this.voicesLoaded = voices.length > 0;
+        const english = voices.filter(voice => /^en(-|$)/i.test(voice.lang));
+        this.preferredVoice = english.find(voice => voice.name.includes('Microsoft Brian')) ||
+            english.find(voice => /neural|premium|natural|online/i.test(voice.name)) ||
+            english[0] || null;
     },
 
-    /**
-     * Set the chapter verses to read
-     * @param {Array} verses - Array of {number, text} verse objects
-     */
     setVerses(verses) {
-        this.stop();
         this.verses = verses || [];
-        this.currentVerseIndex = 0;
+        this.stop();
     },
 
-    /**
-     * Start or resume playback
-     */
     play() {
-        if (this.verses.length === 0) return;
-
-        if (this.isPaused) {
-            speechSynthesis.resume();
-            this.isPaused = false;
-            this.isPlaying = true;
-            this.notifyPlayStateChange();
+        if (!this.verses.length || this.isPlaying) return;
+        if (!this.isSupported) {
+            this.onError?.('This browser doesn’t support reading aloud.');
             return;
         }
 
+        const resume = this.isPaused && this.utterance;
         this.isPlaying = true;
         this.isPaused = false;
-        this.speakCurrentVerse();
         this.notifyPlayStateChange();
+        if (resume) {
+            try {
+                speechSynthesis.resume();
+            } catch {
+                this.handleError();
+            }
+        } else {
+            this.speakCurrentVerse();
+        }
     },
 
-    /**
-     * Pause playback
-     */
     pause() {
         if (!this.isPlaying) return;
-
-        speechSynthesis.pause();
         this.isPaused = true;
         this.isPlaying = false;
         this.notifyPlayStateChange();
+        try {
+            speechSynthesis.pause();
+        } catch {
+            this.handleError();
+        }
     },
 
-    /**
-     * Stop playback completely
-     */
+    cancelUtterance() {
+        if (!this.utterance) return;
+        // Invalidate callbacks before cancel, which can dispatch an end
+        // or error synchronously or after a replacement has started.
+        this.utterance = null;
+        try {
+            speechSynthesis.cancel();
+            if (speechSynthesis.paused) speechSynthesis.resume();
+        } catch {
+            // An unavailable speech engine must not block chapter navigation.
+            this.isSupported = false;
+        }
+    },
+
     stop() {
-        speechSynthesis.cancel();
+        this.cancelUtterance();
         this.isPlaying = false;
         this.isPaused = false;
         this.currentVerseIndex = 0;
         this.notifyPlayStateChange();
+        this.onVerseChange?.(null, 0);
+        this.notifyProgressUpdate();
     },
 
-    /**
-     * Toggle play/pause
-     */
     togglePlayPause() {
-        if (this.isPlaying) {
-            this.pause();
-        } else {
-            this.play();
-        }
+        if (this.isPlaying) this.pause();
+        else this.play();
     },
 
-    /**
-     * Seek to a specific verse
-     * @param {number} verseIndex - Index in the verses array
-     */
     seekToVerse(verseIndex) {
-        if (verseIndex < 0 || verseIndex >= this.verses.length) return;
+        if (!Number.isInteger(verseIndex) || !this.verses[verseIndex]) return;
+        if (verseIndex === this.currentVerseIndex && this.utterance) return;
 
-        const wasPlaying = this.isPlaying;
-        speechSynthesis.cancel();
+        this.cancelUtterance();
         this.currentVerseIndex = verseIndex;
-        this.isPaused = false;
-
-        if (wasPlaying) {
-            this.isPlaying = true;
-            this.speakCurrentVerse();
-        }
-
-        this.notifyVerseChange();
+        // A paused seek stays paused. Play will start a new utterance.
+        if (this.isPlaying && !this.isSupported) this.handleError();
+        else if (this.isPlaying) this.speakCurrentVerse();
+        else this.notifyVerseChange();
     },
 
-    /**
-     * Seek to a verse by its number
-     * @param {number} verseNumber - The verse number (1-based)
-     */
     seekToVerseNumber(verseNumber) {
-        const index = this.verses.findIndex(v => v.number === verseNumber);
-        if (index !== -1) {
-            this.seekToVerse(index);
-        }
+        this.seekToVerse(this.verses.findIndex(verse => verse.number === verseNumber));
     },
 
-    /**
-     * Internal: Speak the current verse
-     */
     speakCurrentVerse() {
-        if (this.currentVerseIndex >= this.verses.length) {
-            // Finished all verses
-            this.isPlaying = false;
-            this.isPaused = false;
-            this.currentVerseIndex = 0;
-            this.notifyPlayStateChange();
-            this.notifyProgressUpdate();
+        const verse = this.verses[this.currentVerseIndex];
+        if (!verse) return this.stop();
+
+        try {
+            const utterance = new SpeechSynthesisUtterance(verse.text);
+            this.utterance = utterance;
+            if (this.preferredVoice) utterance.voice = this.preferredVoice;
+            utterance.lang = this.preferredVoice?.lang || 'en-US';
+            utterance.rate = 0.92;
+
+            // Progress is verse-based. No word boundary updates are needed.
+            utterance.onend = () => {
+                if (this.utterance !== utterance) return;
+                this.utterance = null;
+                if (!this.isPlaying) return;
+                if (this.currentVerseIndex + 1 === this.verses.length) return this.stop();
+                this.currentVerseIndex++;
+                this.speakCurrentVerse();
+            };
+            utterance.onerror = event => {
+                if (this.utterance !== utterance) return;
+                this.utterance = null;
+                if (event.error === 'canceled' || event.error === 'interrupted') {
+                    // Some mobile engines cancel on pause. Resume from this verse.
+                    if (!this.isPaused) this.stop();
+                    return;
+                }
+                this.handleError(event.error);
+            };
+            speechSynthesis.speak(utterance);
+        } catch {
+            this.handleError();
             return;
         }
 
-        const verse = this.verses[this.currentVerseIndex];
-        this.utterance = new SpeechSynthesisUtterance(verse.text);
-
-        // Configure voice and settings
-        if (this.preferredVoice) {
-            this.utterance.voice = this.preferredVoice;
-        }
-        this.utterance.lang = 'en-US';
-        this.utterance.rate = 0.92;  // Contemplative pace for scripture
-        this.utterance.pitch = 1.0;
-        this.utterance.volume = 1.0;
-
-        // Word boundary for progress tracking
-        this.utterance.onboundary = (event) => {
-            if (event.name === 'word') {
-                this.notifyProgressUpdate();
-            }
-        };
-
-        // When verse finishes, move to next
-        this.utterance.onend = () => {
-            if (this.isPlaying && !this.isPaused) {
-                this.currentVerseIndex++;
-                this.notifyVerseChange();
-                this.speakCurrentVerse();
-            }
-        };
-
-        // Handle errors
-        this.utterance.onerror = (event) => {
-            if (event.error !== 'interrupted' && event.error !== 'canceled') {
-                console.error('Speech error:', event.error);
-            }
-        };
-
-        this.notifyVerseChange();
-        speechSynthesis.speak(this.utterance);
+        if (this.utterance) this.notifyVerseChange();
     },
 
-    /**
-     * Get current progress (0-100)
-     */
+    handleError(code) {
+        this.stop();
+        this.onError?.(code === 'network'
+            ? 'Check your connection and try reading aloud again.'
+            : 'Couldn’t read aloud. Check your device’s speech settings and try again.');
+    },
+
     getProgress() {
-        if (this.verses.length === 0) return 0;
-        return (this.currentVerseIndex / this.verses.length) * 100;
+        if (this.verses.length <= 1) return 0;
+        return 100 * this.currentVerseIndex / (this.verses.length - 1);
     },
 
-    /**
-     * Get progress as verse index from percentage
-     * @param {number} percent - Progress percentage (0-100)
-     */
     getVerseIndexFromProgress(percent) {
-        if (this.verses.length === 0) return 0;
-        return Math.floor((percent / 100) * this.verses.length);
+        if (!this.verses.length || !Number.isFinite(percent)) return 0;
+        const clamped = Math.max(0, Math.min(100, percent));
+        return Math.round(clamped * (this.verses.length - 1) / 100);
     },
 
-    /**
-     * Get current verse number
-     */
     getCurrentVerseNumber() {
-        if (this.verses.length === 0 || this.currentVerseIndex >= this.verses.length) {
-            return null;
-        }
-        return this.verses[this.currentVerseIndex].number;
+        return this.verses[this.currentVerseIndex]?.number ?? null;
     },
 
-    /**
-     * Format time for display
-     * @param {number} verseIndex - Verse index
-     */
     getTimeDisplay() {
-        const current = this.currentVerseIndex + 1;
         const total = this.verses.length;
-        return `Verse ${current} of ${total}`;
+        return `Verse ${total ? this.currentVerseIndex + 1 : 0} of ${total}`;
     },
 
-    // Notification helpers
     notifyVerseChange() {
-        if (this.onVerseChange) {
-            this.onVerseChange(this.getCurrentVerseNumber(), this.currentVerseIndex);
-        }
+        this.onVerseChange?.(this.getCurrentVerseNumber(), this.currentVerseIndex);
     },
 
     notifyProgressUpdate() {
-        if (this.onProgressUpdate) {
-            this.onProgressUpdate(this.getProgress(), this.currentVerseIndex);
-        }
+        this.onProgressUpdate?.(this.getProgress(), this.currentVerseIndex);
     },
 
     notifyPlayStateChange() {
-        if (this.onPlayStateChange) {
-            this.onPlayStateChange(this.isPlaying, this.isPaused);
-        }
+        this.onPlayStateChange?.(this.isPlaying, this.isPaused);
     }
 };
 
 globalThis.AudioManager = AudioManager;
-
-// Initialize on load
 AudioManager.init();

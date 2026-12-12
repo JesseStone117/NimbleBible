@@ -1,7 +1,7 @@
 globalThis.AppNimble = {
-nimbleBoundaryHoldDuration: 600,
+    nimbleBoundaryHoldDuration: 600,
 
-startNimbleMode(context) {
+    startNimbleMode(context) {
         if (this.state.nimble.active) return;
 
         this.state.nimble.active = true;
@@ -27,8 +27,12 @@ startNimbleMode(context) {
             // Starting from chapter view: open verse list
             this.openVerseList(context.chapter);
         } else if (context.chapter && context.verse) {
-            // Starting from verse list: open verse view
-            this.openVerseView(context.chapter, context.verse);
+            // Keep the grid visible so this gesture can grow into a range.
+            this.state.nimble.verseAnchor = context.verse;
+            this.state.nimble.verseDragEnd = context.verse;
+            this.state.nimble.rangeStartRef = this.createPassageRef(context.book, context.chapter, context.verse);
+            this.state.nimble.rangeEndRef = this.state.nimble.rangeStartRef;
+            this.highlightNimbleVerseRange();
         } else {
             // Fallback: if we have testament, start from book list
             if (context.testament) {
@@ -48,10 +52,9 @@ startNimbleMode(context) {
         if (navigator.vibrate) navigator.vibrate(50);
     },
 
-handleNimbleMove(e) {
-        e.preventDefault();
-
-        const touch = e.touches[0];
+    handleNimbleMove(e) {
+        if (e.cancelable) e.preventDefault();
+        const touch = e.touches?.[0] || e;
 
         // === Verse drag sub-mode: track which verse grid item the finger is over ===
         if (this.state.nimble.verseAnchor !== null) {
@@ -91,6 +94,10 @@ handleNimbleMove(e) {
                 newDirection = -Math.min(1, depth); // -1 to 0
             }
 
+            if ((newDirection < 0 && activeList.scrollTop === 0) ||
+                (newDirection > 0 && activeList.scrollTop + activeList.clientHeight >= activeList.scrollHeight)) {
+                newDirection = 0;
+            }
             if (newDirection !== 0 && this.state.nimbleScrollDirection === 0) {
                 // Start scrolling - cancel any hover state and remove visual highlight
                 this.cancelHover();
@@ -143,7 +150,7 @@ handleNimbleMove(e) {
         }
     },
 
-updateNimbleVerseDragFromPoint(x, y) {
+    updateNimbleVerseDragFromPoint(x, y) {
         const target = document.elementFromPoint(x, y);
         let itemEl = target?.closest('.grid-item');
 
@@ -186,7 +193,7 @@ updateNimbleVerseDragFromPoint(x, y) {
         }
     },
 
-updateNimbleEdgeScroll(activeList, touch, onScroll = null) {
+    updateNimbleEdgeScroll(activeList, touch, onScroll = null) {
         const listRect = activeList.getBoundingClientRect();
         const scrollThreshold = 80;
 
@@ -230,7 +237,7 @@ updateNimbleEdgeScroll(activeList, touch, onScroll = null) {
         this.state.nimble.scrollCallback = onScroll;
     },
 
-scheduleNimbleBoundaryNavigation(activeList, direction) {
+    scheduleNimbleBoundaryNavigation(activeList, direction) {
         const normalizedDirection = direction > 0 ? 1 : -1;
         if (this.state.nimble.boundaryNavigationHint &&
             this.state.nimble.boundaryNavigationDirection === normalizedDirection) {
@@ -251,7 +258,7 @@ scheduleNimbleBoundaryNavigation(activeList, direction) {
         }, this.nimbleBoundaryHoldDuration);
     },
 
-clearNimbleBoundaryNavigationTimer() {
+    clearNimbleBoundaryNavigationTimer() {
         if (this.state.nimble.boundaryNavigationTimer) {
             clearTimeout(this.state.nimble.boundaryNavigationTimer);
             this.state.nimble.boundaryNavigationTimer = null;
@@ -260,7 +267,7 @@ clearNimbleBoundaryNavigationTimer() {
         this.hideNimbleBoundaryHint();
     },
 
-showNimbleBoundaryHint(direction, adjacent) {
+    showNimbleBoundaryHint(direction, adjacent) {
         const activeView = document.querySelector('.view.active');
         if (!activeView) return;
 
@@ -296,7 +303,7 @@ showNimbleBoundaryHint(direction, adjacent) {
         hint.classList.add('is-active');
     },
 
-hideNimbleBoundaryHint() {
+    hideNimbleBoundaryHint() {
         const hint = this.state.nimble.boundaryNavigationHint;
         if (!hint) return;
 
@@ -305,7 +312,7 @@ hideNimbleBoundaryHint() {
         this.state.nimble.boundaryNavigationHint = null;
     },
 
-navigateNimbleAdjacentChapter(direction) {
+    navigateNimbleAdjacentChapter(direction) {
         const adjacent = this.getAdjacentChapter(direction);
         if (!adjacent) return;
 
@@ -338,7 +345,7 @@ navigateNimbleAdjacentChapter(direction) {
         if (navigator.vibrate) navigator.vibrate(20);
     },
 
-getAdjacentChapter(direction) {
+    getAdjacentChapter(direction) {
         if (!this.state.testament || !this.state.book || !this.state.chapter) return null;
 
         const books = DataManager.getTestamentBooks(this.state.testament);
@@ -363,7 +370,7 @@ getAdjacentChapter(direction) {
         return chapter ? { book: nextBook, chapter } : null;
     },
 
-highlightItem(itemEl) {
+    highlightItem(itemEl) {
         this.cancelHover();
 
         // Clear active state from grid items
@@ -379,7 +386,7 @@ highlightItem(itemEl) {
         this.state.nimble.currentItem = itemEl;
     },
 
-startHoverTimer(itemEl) {
+    startHoverTimer(itemEl) {
         // Progress indicator starts after 200ms delay
         const progressDelayTimer = setTimeout(() => {
             this.state.nimble.progressCleanup = this.showProgress(itemEl, 400);
@@ -394,7 +401,7 @@ startHoverTimer(itemEl) {
         }, 600);
     },
 
-cancelHover() {
+    cancelHover() {
         if (this.state.nimble.timer) {
             clearTimeout(this.state.nimble.timer);
             this.state.nimble.timer = null;
@@ -410,7 +417,7 @@ cancelHover() {
         this.state.nimble.currentItem = null;
     },
 
-handleHoverComplete(itemEl) {
+    handleHoverComplete(itemEl) {
         if (navigator.vibrate) navigator.vibrate(20);
 
         if (this.state.nimble.progressDelayTimer) {
@@ -448,7 +455,7 @@ handleHoverComplete(itemEl) {
         this.state.nimble.currentItem = null;
     },
 
-startNimbleScroll(list) {
+    startNimbleScroll(list) {
         const baseSpeed = 15; // pixels per frame at max speed
 
         const scroll = () => {
@@ -475,7 +482,7 @@ startNimbleScroll(list) {
         }
     },
 
-stopNimbleScroll() {
+    stopNimbleScroll() {
         this.state.nimbleScrollDirection = 0;
         this.state.nimble.scrollCallback = null;
         if (this.state.nimbleScrollAnimationId) {
@@ -484,7 +491,7 @@ stopNimbleScroll() {
         }
     },
 
-endNimbleMode() {
+    endNimbleMode(cancelled = false) {
         const wasActive = this.state.nimble.active;
         const verseAnchor = this.state.nimble.verseAnchor;
         const verseDragEnd = this.state.nimble.verseDragEnd;
@@ -508,7 +515,7 @@ endNimbleMode() {
         document.querySelectorAll('.grid-item.nimble-range').forEach(el => el.classList.remove('nimble-range'));
         document.querySelectorAll('.big-btn.active').forEach(el => el.classList.remove('active'));
 
-        if (!wasActive) return;
+        if (!wasActive || cancelled) return;
 
         // If we had a verse anchor (long-pressed a verse in the grid)
         if (verseAnchor !== null && this.state.chapter) {
@@ -555,7 +562,7 @@ endNimbleMode() {
         }
     },
 
-highlightNimbleVerseRange() {
+    highlightNimbleVerseRange() {
         const anchor = this.state.nimble.verseAnchor;
         const dragEnd = this.state.nimble.verseDragEnd;
         if (anchor === null || dragEnd === null) return;

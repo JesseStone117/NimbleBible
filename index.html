@@ -1,187 +1,227 @@
-<!DOCTYPE html>
-<html lang="en">
-
+<!doctype html>
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <title>NimbleBible</title>
-
-    <!-- PWA Meta Tags -->
-    <meta name="theme-color" content="#121212">
-    <meta name="description" content="Fast, frictionless Bible navigation">
+    <meta name="description" content="Read, search and listen to the English Standard Version of the Bible. Keep passages open in tabs and save verses to your own collections.">
+    <meta name="theme-color" content="#10191e">
     <meta name="mobile-web-app-capable" content="yes">
-
-    <!-- Apple iOS Meta Tags -->
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="NimbleBible">
     <link rel="apple-touch-icon" href="/icons/icon-192.png">
-
-    <!-- Microsoft Tiles -->
-    <meta name="msapplication-TileColor" content="#121212">
-    <meta name="msapplication-TileImage" content="/icons/icon-192.png">
-    <meta name="msapplication-config" content="none">
+    <link rel="icon" href="/icons/icon-192.svg" type="image/svg+xml">
+    <script>
+        try {
+            if (localStorage.getItem('nimbleBibleTheme') === 'light') {
+                document.documentElement.dataset.theme = 'light';
+                document.querySelector('[name="theme-color"]').content = '#faf9f6';
+            }
+        } catch {}
+    </script>
+    <link rel="stylesheet" href="/css/style.css">
 </head>
-
 <body>
-    <div id="app" data-current-view="homeView">
-        <div id="home-view" class="view active">
-            <div class="header">
-                <button class="back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                <h1>NimbleBible</h1>
-                <button class="forward-btn" aria-label="Forward" disabled><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                <button class="search-btn" aria-label="Search">
-                    <svg viewBox="0 0 24 24" width="20" height="20">
-                        <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2" />
-                        <line x1="15" y1="15" x2="21" y2="21" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" />
-                    </svg>
-                </button>
-            </div>
-            <div class="home-content">
-                <button id="btn-ot" class="big-btn" data-testament="Old Testament">Old Testament</button>
-                <button id="btn-nt" class="big-btn" data-testament="New Testament">New Testament</button>
-            </div>
-        </div>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-3-2-7.5-2-10-1v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-2.5-1-7-1-10 1Zm0 0v14"/></symbol>
+        <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
+        <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/></symbol>
+        <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-5v-7h-4v7H5a2 2 0 0 1-2-2Z"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5.5 5.5"/></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+        <symbol id="i-tabs" viewBox="0 0 24 24"><rect x="7" y="7" width="14" height="14" rx="3"/><path d="M3 16V6a3 3 0 0 1 3-3h10"/></symbol>
+        <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.5L5 21Z"/></symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24"><path d="m10 3 .5-1h3l.5 1 .6 1.8 2.1 1.2 2.5-.5 2.1 3.6-1.8 2v2l1.8 2-2.1 3.6-2.6-.6-2.1 1.2-1 2.7h-3l-1-2.7-2.1-1.2-2.6.6-2.1-3.6 1.8-2v-2l-1.8-2 2.1-3.6 2.5.5 2.1-1.2Z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 13.5A9.3 9.3 0 0 1 10.5 3 9.1 9.1 0 1 0 21 13.5Z"/></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1v2.5M12 20.5V23M1 12h2.5m17 0H23M4.2 4.2 6 6m12 12 1.8 1.8m0-15.6L18 6M6 18l-1.8 1.8"/></symbol>
+        <symbol id="i-sunrise" viewBox="0 0 24 24"><path d="M1 17h22M4 21h16M6 17a6 6 0 1 1 12 0M12 3v4m-8.5 1L6 10.5M20.5 8 18 10.5M1 13l1.5.5M23 13l-1.5.5"/></symbol>
+        <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 .8 6M12 7v5l3 2"/></symbol>
+        <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+        <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M21 12H4m7-7-7 7 7 7"/></symbol>
+        <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+        <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+        <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+        <symbol id="i-edit" viewBox="0 0 24 24"><path d="m3 21 1-5L17 3a2.8 2.8 0 0 1 4 4L8 20Z M14 6l4 4"/></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5.5 6l1 15h11l1-15M10 10v7m4-7v7"/></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8Z"/></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
+        <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 18C-3 4 17 7 21 2c1 12-4 22-16 16Zm-2 3 12-11"/></symbol>
+        <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21S2 14.4 2 8.6C2 3 9 1.5 12 6c3-4.5 10-3 10 2.6C22 14.4 12 21 12 21Z"/></symbol>
+        <symbol id="i-mountain" viewBox="0 0 24 24"><path d="M1 20 10 4l9 16H1Zm13-9 3-5 6 14h-4M6 11l3 2 2-2 4 2"/></symbol>
+    </svg>
 
-        <div id="book-view" class="view hidden">
-            <div class="header">
-                <button class="back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                <h1 id="testament-title">Testament</h1>
-                <button class="forward-btn" aria-label="Forward" disabled><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                <button class="search-btn" aria-label="Search">
-                    <svg viewBox="0 0 24 24" width="20" height="20">
-                        <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2" />
-                        <line x1="15" y1="15" x2="21" y2="21" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" />
+    <div id="app" data-current-view="homeView" aria-busy="true" inert>
+        <header class="masthead">
+            <div class="masthead-inner">
+                <button class="brand" data-home aria-label="NimbleBible home">
+                    <svg viewBox="0 0 44 40" width="43" height="39" aria-hidden="true">
+                        <g stroke="#c58934" stroke-linecap="round" stroke-width="2.2">
+                            <path d="M22 2v3M12.8 4.3l1.6 2.8m16.8-2.8-1.6 2.8M7 10l2.4 1.4M37 10l-2.4 1.4"/>
+                            <path d="M15.5 13.5a7 7 0 0 1 13 0L22 17Z" fill="#e4aa50" stroke="none"/>
+                        </g>
+                        <path fill="currentColor" d="M21 20C17 15 11 13 5.5 13v17C11 30 17 32 21 36Zm2 0c4-5 10-7 15.5-7v17c-5.5 0-11.5 2-15.5 6ZM3.5 17H1v17c7.5-.8 14 .8 19 4-4.5-4.2-10-6-16.5-6Zm37 0H43v17c-7.5-.8-14 .8-19 4 4.5-4.2 10-6 16.5-6Z"/>
                     </svg>
+                    NimbleBible
                 </button>
-            </div>
-            <div id="book-list" class="grid-list"></div>
-        </div>
-
-        <div id="chapter-view" class="view hidden">
-            <div class="header">
-                <button class="back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                <h1 id="book-title">Book</h1>
-                <button class="forward-btn" aria-label="Forward" disabled><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                <button class="search-btn" aria-label="Search">
-                    <svg viewBox="0 0 24 24" width="20" height="20">
-                        <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2" />
-                        <line x1="15" y1="15" x2="21" y2="21" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" />
-                    </svg>
+                <button class="search-btn" aria-label="Search the Bible" aria-keyshortcuts="/">
+                    <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                    <span>Search the Bible</span><kbd>/</kbd>
                 </button>
-            </div>
-            <div id="chapter-list" class="grid-list"></div>
-        </div>
-
-        <div id="verse-list-view" class="view hidden">
-            <div class="header">
-                <button class="back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                <h1 id="verse-list-title">Chapter</h1>
-                <button class="forward-btn" aria-label="Forward" disabled><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                <button class="search-btn" aria-label="Search">
-                    <svg viewBox="0 0 24 24" width="20" height="20">
-                        <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2" />
-                        <line x1="15" y1="15" x2="21" y2="21" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" />
-                    </svg>
-                </button>
-            </div>
-            <div id="verse-list" class="grid-list"></div>
-        </div>
-
-        <div id="verse-view" class="view hidden">
-            <div class="header">
-                <button class="back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                <h1 id="chapter-title">Chapter</h1>
-                <button class="forward-btn" aria-label="Forward" disabled><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                <button class="search-btn" aria-label="Search">
-                    <svg viewBox="0 0 24 24" width="20" height="20">
-                        <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2" />
-                        <line x1="15" y1="15" x2="21" y2="21" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" />
-                    </svg>
-                </button>
-            </div>
-            <div id="verse-content"></div>
-        </div>
-
-        <!-- Search Modal -->
-        <div id="search-modal" class="search-modal hidden">
-            <div class="search-dismiss-container">
-                <button id="search-dismiss-btn" class="search-dismiss-btn">Dismiss</button>
-            </div>
-            <div class="search-header">
-                <div class="search-input-wrapper">
-                    <input type="text" id="search-input" placeholder="Search the Bible..." autocomplete="off">
-                    <button id="search-clear-btn" class="search-clear-btn">✕</button>
+                <nav class="main-nav" aria-label="Main">
+                    <button data-home class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Home</button>
+                    <button data-books class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Books</button>
+                    <button id="mobile-search" class="mobile-link"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Search</button>
+                    <button id="tab-options-btn"><svg class="icon" aria-hidden="true"><use href="#i-tabs"/></svg>Tabs<span id="tab-count">1</span></button>
+                    <button id="collections-btn"><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span>Collections</span><span class="mobile-label">Saved</span></button>
+                </nav>
+                <div class="tools">
+                    <button class="icon-btn" id="theme-btn" aria-label="Use light theme">
+                        <svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>
+                    </button>
+                    <button class="icon-btn" data-settings aria-label="Settings" title="Settings">
+                        <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
+                    </button>
                 </div>
             </div>
-            <div id="search-results" class="search-results"></div>
-        </div>
-
-        <!-- Unified Bottom Toolbar (minimized by default) -->
-        <div id="audio-toolbar" class="audio-toolbar minimized">
-            <!-- Expand/Collapse Toggle -->
-            <button id="toolbar-toggle-btn" class="toolbar-toggle-btn" aria-label="Expand toolbar">
-                <span class="toggle-arrow">^</span>
-            </button>
-
-            <!-- Toolbar Content (hidden when minimized) -->
-            <div class="toolbar-content">
-                <!-- Audio Play/Pause -->
-                <button id="audio-play-btn" class="toolbar-btn audio-btn" aria-label="Play/Pause">
-                    <svg class="play-icon" viewBox="0 0 24 24" width="20" height="20">
-                        <polygon points="5,3 19,12 5,21" fill="currentColor" />
-                    </svg>
-                    <svg class="pause-icon" viewBox="0 0 24 24" width="20" height="20" style="display:none;">
-                        <rect x="5" y="3" width="4" height="18" fill="currentColor" />
-                        <rect x="15" y="3" width="4" height="18" fill="currentColor" />
-                    </svg>
+        </header>
+        <div id="tabs-bar" class="tabs-bar" data-count="1">
+            <div class="tabs-inner">
+                <div id="tabs-container" class="tabs-container"></div>
+                <button id="new-tab-btn" aria-label="New tab" title="New tab">
+                    <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
                 </button>
+            </div>
+        </div>
+        <main>
+            <section id="home-view" class="view active" aria-label="Home">
+                <div class="home-content wrap">
+                    <nav id="home-history" aria-label="Reading history" hidden>
+                        <button class="back-btn text-btn"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg>Back</button>
+                        <button class="forward-btn text-btn">Forward<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+                    </nav>
+                    <article class="daily">
+                        <div class="daily-text">
+                            <h1 class="eyebrow" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-sunrise"/></svg>Verse of the day</h1>
+                            <blockquote id="daily-verse"></blockquote>
+                            <div class="daily-actions">
+                                <button id="daily-open"><span id="daily-ref"></span><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+                                <button id="daily-copy" class="icon-btn" aria-label="Copy verse of the day" title="Copy verse"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></button>
+                                <button id="daily-save" class="icon-btn" aria-label="Save verse of the day" title="Save to collection"><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg></button>
+                            </div>
+                        </div>
+                    </article>
+                    <section class="home-section">
+                        <div class="section-title">
+                            <h2>Browse the Bible</h2>
+                            <button data-books class="text-btn">All books<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+                        </div>
+                        <div class="testaments">
+                            <button id="btn-ot" class="big-btn" data-testament="Old Testament">
+                                <strong>Old Testament</strong><span>39 books</span>
+                                <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+                            </button>
+                            <button id="btn-nt" class="big-btn" data-testament="New Testament">
+                                <strong>New Testament</strong><span>27 books</span>
+                                <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+                            </button>
+                        </div>
+                    </section>
+                    <section class="home-section" id="recent-section" hidden>
+                        <div class="section-title">
+                            <h2>Recently read</h2>
+                            <button class="text-btn" id="clear-recent">Clear</button>
+                        </div>
+                        <div id="recent-list" class="shortcuts"></div>
+                    </section>
+                    <section class="home-section">
+                        <div class="section-title">
+                            <h2>Quick access</h2>
+                            <button class="text-btn" id="edit-shortcuts"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg>Edit</button>
+                        </div>
+                        <div class="shortcuts" id="shortcut-list"></div>
+                    </section>
+                    <footer>English Standard Version (ESV)</footer>
+                </div>
+            </section>
 
-                <!-- Audio Scrubber -->
-                <div class="audio-scrubber">
-                    <div class="scrubber-track">
-                        <div class="scrubber-progress" id="scrubber-progress"></div>
-                        <input type="range" id="audio-range" min="0" max="100" value="0" step="1">
+            <nav class="path wrap" aria-label="Passage navigation">
+                <button class="back-btn icon-btn" aria-label="Back" title="Back"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
+                <button class="forward-btn icon-btn" aria-label="Forward" title="Forward"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+                <div id="breadcrumb"></div>
+                <button class="text-btn" id="new-passage" aria-label="New tab"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New tab</button>
+            </nav>
+            <section id="book-view" class="view hidden">
+                <div class="page-heading wrap">
+                    <h1 id="testament-title" tabindex="-1">Books</h1>
+                    <div class="testament-switch" role="group" aria-label="Filter by testament">
+                        <button data-filter="All books">All</button>
+                        <button data-filter="Old Testament">Old<span> Testament</span></button>
+                        <button data-filter="New Testament">New<span> Testament</span></button>
                     </div>
-                    <span class="audio-time" id="audio-time">Verse 1 of 1</span>
                 </div>
-
-                <!-- Save Highlighted Verses -->
-                <button id="save-collection-btn" class="toolbar-btn save-collection-btn" aria-label="Save to collection" title="Save highlighted verses to a collection" disabled>
-                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-                </button>
-                <!-- Copy Button -->
-                <button id="copy-verse-btn" class="toolbar-btn copy-btn disabled" aria-label="Copy selected verses">
-                    <svg viewBox="0 0 24 24" width="20" height="20">
-                        <rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor"
-                            stroke-width="2" />
-                        <path d="M5 15V5a2 2 0 012-2h10" fill="none" stroke="currentColor" stroke-width="2" />
-                    </svg>
-                </button>
-            </div>
-        </div>
-
-        <!-- Tabs Bar -->
-        <div id="tabs-bar" class="tabs-bar">
-            <button id="tab-options-btn" class="tab-options-btn" aria-label="Tab Options">
-                <svg viewBox="0 0 24 24" width="20" height="20">
-                    <circle cx="5" cy="12" r="2" fill="currentColor" />
-                    <circle cx="12" cy="12" r="2" fill="currentColor" />
-                    <circle cx="19" cy="12" r="2" fill="currentColor" />
-                </svg>
-            </button>
-            <div id="tabs-container" class="tabs-container"></div>
-            <button id="new-tab-btn" class="new-tab-btn" aria-label="New tab">+</button>
-        </div>
+                <div class="grid-list wrap" id="book-list"></div>
+            </section>
+            <section id="chapter-view" class="view hidden">
+                <div class="page-heading wrap">
+                    <div><h1 id="book-title" tabindex="-1"></h1><p>Choose a chapter</p></div>
+                    <button id="read-book" class="primary-btn"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Start reading</button>
+                </div>
+                <div class="grid-list wrap" id="chapter-list"></div>
+            </section>
+            <section id="verse-list-view" class="view hidden">
+                <div class="page-heading wrap">
+                    <div><h1 id="verse-list-title" tabindex="-1"></h1><p>Choose a verse</p></div>
+                    <button id="read-chapter" class="primary-btn"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Read chapter</button>
+                </div>
+                <div class="grid-list wrap" id="verse-list"></div>
+            </section>
+            <section id="verse-view" class="view hidden">
+                <div class="reader-head">
+                    <button data-settings class="icon-btn type-btn phone-type" aria-label="Reading settings">Aa</button>
+                    <button class="icon-btn" id="prev-chapter" aria-label="Previous chapter"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+                    <button id="choose-chapter" title="Choose chapter"><span id="chapter-title"></span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+                    <button class="icon-btn" id="next-chapter" aria-label="Next chapter"><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+                    <button id="focus-reader" class="icon-btn" title="Focus mode (F)" aria-label="Focus mode" aria-pressed="false" aria-keyshortcuts="f"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg></button>
+                </div>
+                <div id="verse-content" tabindex="0" role="region" aria-labelledby="chapter-title"></div>
+                <div id="audio-toolbar" class="audio-toolbar">
+                    <div class="toolbar-content">
+                        <button id="audio-play-btn" aria-label="Listen to chapter" title="Listen to chapter">
+                            <svg class="icon play-icon" aria-hidden="true"><use href="#i-play"/></svg>
+                            <svg class="icon pause-icon" aria-hidden="true"><use href="#i-pause"/></svg>
+                        </button>
+                        <div class="audio-scrubber">
+                            <input type="range" id="audio-range" min="0" value="0" step="1" aria-label="Playback position">
+                            <span id="audio-time"></span>
+                        </div>
+                        <button id="save-collection-btn" class="toolbar-btn" disabled><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg>Save</button>
+                        <button id="copy-verse-btn" class="toolbar-btn disabled" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+                        <button data-settings class="icon-btn type-btn" aria-label="Reading settings" title="Reading settings">Aa</button>
+                    </div>
+                </div>
+            </section>
+        </main>
+        <dialog id="search-modal" class="search-modal hidden" aria-label="Search the Bible"></dialog>
+        <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-title">
+            <form id="shortcuts-form">
+                <div class="section-title">
+                    <h2 id="shortcuts-title">Edit quick access</h2>
+                    <button type="button" class="icon-btn" id="cancel-shortcuts" aria-label="Cancel"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+                </div>
+                <p>Choose four chapters or passages. Try John 3 or Psalm 23:1–3.</p>
+                <div id="shortcut-fields"></div>
+                <p id="shortcut-error" role="alert" hidden></p>
+                <div class="shortcut-actions">
+                    <button type="button" class="text-btn" id="reset-shortcuts">Restore defaults</button>
+                    <button class="primary-btn">Save changes</button>
+                </div>
+            </form>
+        </dialog>
     </div>
-
+    <div id="load-status" role="status">Loading Scripture…</div>
     <script type="module" src="/js/main.js"></script>
 </body>
-
 </html>

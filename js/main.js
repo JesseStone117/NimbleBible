@@ -1,4 +1,6 @@
-import '../css/style.css';
+import '../css/collections.css';
+import '../css/search.css';
+import '../css/tabs.css';
 import './data.js';
 import './audio.js';
 import './app-navigation.js';
@@ -7,6 +9,7 @@ import './app-verse-selection.js';
 import './app-tabs.js';
 import './app-search.js';
 import './app-collections.js';
+import './app-home.js';
 import './app.js';
 
 const manifestLink = document.createElement('link');
@@ -15,32 +18,9 @@ manifestLink.href = '/manifest.json';
 document.head.appendChild(manifestLink);
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-    let refreshing = false;
-
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (refreshing) return;
-        refreshing = true;
-        window.location.reload();
-    });
-
-    window.addEventListener('load', async () => {
-        try {
-            const registration = await navigator.serviceWorker.register('/sw.js');
-            console.log('SW registered:', registration);
-
-            setInterval(() => {
-                registration.update();
-            }, 60000);
-        } catch (error) {
-            console.log('SW registration failed:', error);
-        }
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(error => {
+            console.warn('Offline reading is unavailable.', error);
+        });
     });
 }
-
-window.addEventListener('beforeinstallprompt', () => {
-    console.log('PWA install prompt available');
-});
-
-window.addEventListener('appinstalled', () => {
-    console.log('PWA installed successfully');
-});

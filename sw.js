@@ -1,58 +1,45 @@
-const CACHE_PREFIX = 'nimble-bible';
-const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime`;
+// Vite injects the build manifest into the production worker.
+const CACHE_PREFIX = 'nimble-bible-';
+const CACHE_NAME = CACHE_PREFIX + build.version;
+const JSON_PATH = '/data/esv.json';
+const assets = new Set([...build.paths, build.dataPath, JSON_PATH]);
 
-self.addEventListener('install', (event) => {
-    event.waitUntil(self.skipWaiting());
+async function cacheAsset(cache, path) {
+    // Reuse content-addressed assets (especially the Bible) across releases.
+    const immutable = path === build.dataPath || path.startsWith('/assets/');
+    const previous = immutable && await caches.match(path);
+    if (previous) return cache.put(path, previous);
+    return cache.add(new Request(path, { cache: immutable ? 'force-cache' : 'no-cache' }));
+}
+
+async function install() {
+    const cache = await caches.open(CACHE_NAME);
+    const scripture = typeof DecompressionStream === 'function'
+        ? cacheAsset(cache, build.dataPath).catch(() => cacheAsset(cache, JSON_PATH))
+        : cacheAsset(cache, JSON_PATH);
+    await Promise.all([scripture, ...build.paths.map(path => cacheAsset(cache, path))]);
+    await self.skipWaiting();
+}
+
+self.addEventListener('install', event => event.waitUntil(install()));
+
+self.addEventListener('activate', event => {
+    event.waitUntil((async () => {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+            .map(key => caches.delete(key)));
+        await self.clients.claim();
+    })());
 });
 
-self.addEventListener('activate', (event) => {
-    event.waitUntil(
-        caches.keys()
-            .then((cacheNames) =>
-                Promise.all(
-                    cacheNames
-                        .filter((cacheName) => cacheName.startsWith(CACHE_PREFIX) && cacheName !== RUNTIME_CACHE)
-                        .map((cacheName) => caches.delete(cacheName))
-                )
-            )
-            .then(() => self.clients.claim())
-    );
-});
-
-self.addEventListener('fetch', (event) => {
+self.addEventListener('fetch', event => {
     const { request } = event;
     const url = new URL(request.url);
+    if (request.method !== 'GET' || url.origin !== location.origin) return;
 
-    if (request.method !== 'GET' || url.origin !== location.origin) {
-        return;
-    }
-
-    event.respondWith(fetchFreshWithCacheFallback(request));
+    // Home and install shortcuts (?testament=...) all use the same entry point.
+    const path = url.pathname === '/' ? '/index.html' : url.pathname;
+    if (!assets.has(path)) return;
+    event.respondWith(caches.match(path, { cacheName: CACHE_NAME })
+        .then(cached => cached || fetch(request)));
 });
-
-async function fetchFreshWithCacheFallback(request) {
-    const cache = await caches.open(RUNTIME_CACHE);
-
-    try {
-        const response = await fetch(request);
-
-        if (response && response.status === 200 && response.type === 'basic') {
-            cache.put(request, response.clone());
-        }
-
-        return response;
-    } catch (error) {
-        const cachedResponse = await cache.match(request);
-        if (cachedResponse) return cachedResponse;
-
-        if (request.mode === 'navigate') {
-            const cachedIndex = await cache.match('/index.html');
-            if (cachedIndex) return cachedIndex;
-        }
-
-        return new Response('Offline', {
-            status: 503,
-            statusText: 'Service Unavailable'
-        });
-    }
-}

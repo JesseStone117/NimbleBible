@@ -1,87 +1,160 @@
+function tabIcon(name) {
+    return `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+}
+
+function openTabDialog(title, content) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'tab-options-overlay';
+    dialog.setAttribute('aria-labelledby', 'tab-dialog-title');
+    dialog.innerHTML = `
+        <div class="tab-options-popup">
+            <header class="tab-dialog-heading">
+                <h2 id="tab-dialog-title"></h2>
+                <button class="tab-options-cancel" aria-label="Close dialog">${tabIcon('x')}</button>
+            </header>
+            ${content}
+        </div>`;
+    dialog.querySelector('h2').textContent = title;
+    const dismiss = () => {
+        dialog.close?.();
+        dialog.remove();
+    };
+    dialog.querySelector('.tab-options-cancel').addEventListener('click', dismiss);
+    dialog.addEventListener('close', () => dialog.remove());
+    dialog.addEventListener('click', event => {
+        if (event.target === dialog) dismiss();
+    });
+    document.body.appendChild(dialog);
+    if (dialog.showModal) dialog.showModal();
+    else dialog.setAttribute('open', '');
+    return { dialog, dismiss };
+}
+
 globalThis.AppTabs = {
-showAllTabsOptionsMenu() {
-        if (!this.els.tabOptionsBtn) return;
-
-        // Create overlay
-        const overlay = document.createElement('div');
-        overlay.className = 'tab-options-overlay';
-        overlay.innerHTML = `
-            <div class="tab-options-popup">
-                <p>All Tabs Options</p>
-                <div class="tab-options-buttons">
-                    <textarea id="passage-tabs-input" class="passage-tabs-input" placeholder="John 3:16, Romans 8:1-4"></textarea>
-                    <button class="tab-options-action" id="open-passage-tabs-btn">Open References in Tabs</button>
-                    <button class="tab-options-action" id="copy-all-tabs-btn">Copy Passage References</button>
-                    <button class="tab-options-danger" id="close-all-tabs-btn">Close All Open Tabs</button>
-                    <button class="tab-options-cancel">Cancel</button>
+    showAllTabsOptionsMenu() {
+        const { dialog, dismiss } = openTabDialog('Reading tabs', `
+            <div class="tab-open-list" aria-label="Open tabs" role="group"></div>
+            <button class="tab-add">${tabIcon('plus')} New tab</button>
+            <form class="tab-passages-form">
+                <label for="passage-tabs-input">Open passages in separate tabs</label>
+                <div class="passage-edit-row">
+                    <input id="passage-tabs-input" placeholder="John 3:16, Psalm 23"
+                        autocomplete="off" spellcheck="false" aria-describedby="tab-batch-error">
+                    <button id="open-passage-tabs-btn" class="tab-submit" disabled>Open</button>
                 </div>
-            </div>
-        `;
+                <p class="passage-edit-error" id="tab-batch-error" role="alert" hidden></p>
+            </form>
+            <footer class="tab-dialog-footer">
+                <button id="copy-all-tabs-btn">${tabIcon('copy')} Copy references</button>
+                <button id="close-all-tabs-btn" class="tab-danger">${tabIcon('trash')} Close all</button>
+            </footer>
+        `);
+        const list = dialog.querySelector('.tab-open-list');
+        const copy = dialog.querySelector('#copy-all-tabs-btn');
+        const closeAll = dialog.querySelector('#close-all-tabs-btn');
+        const renderList = () => {
+            list.replaceChildren();
+            const tabs = this.state.tabs;
+            const blank = tabs.length === 1 && this.isBlankTab(tabs[0]);
+            closeAll.disabled = blank;
+            copy.disabled = !tabs.some(tab => tab.chapterNumber);
 
-        // Cancel button
-        overlay.querySelector('.tab-options-cancel').addEventListener('click', () => {
-            document.body.removeChild(overlay);
+            tabs.forEach((tab, index) => {
+                const label = this.getTabTitle(tab);
+                const active = tab.id === this.state.activeTabId;
+                const row = document.createElement('div');
+                row.className = 'tab-open-row';
+                row.innerHTML = `
+                    <button class="tab-open-link">
+                        ${tabIcon(this.isHomeTab(tab) ? 'home' : 'book')}
+                        <span></span>${active ? tabIcon('check') : ''}
+                    </button>
+                    <button class="tab-edit">${tabIcon('edit')}</button>
+                    <button class="tab-close">${tabIcon('x')}</button>`;
+                const [link, edit, close] = row.querySelectorAll('button');
+                link.querySelector('span').textContent = label;
+                link.setAttribute('aria-current', active ? 'page' : 'false');
+                edit.title = `Edit ${label}`;
+                close.title = `Close ${label}`;
+                edit.setAttribute('aria-label', edit.title);
+                close.setAttribute('aria-label', close.title);
+                close.disabled = blank;
+                link.addEventListener('click', () => {
+                    dismiss();
+                    this.switchTab(tab.id);
+                });
+                edit.addEventListener('click', () => {
+                    dismiss();
+                    this.showTabOptionsMenu(tab);
+                });
+                close.addEventListener('click', () => {
+                    this.deleteTab(tab.id);
+                    renderList();
+                    list.children[Math.min(index, list.children.length - 1)].querySelector('.tab-open-link').focus();
+                });
+                list.appendChild(row);
+            });
+        };
+        renderList();
+        list.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
+        dialog.querySelector('.tab-add').addEventListener('click', () => {
+            dismiss();
+            this.startReadingTab();
         });
 
-        overlay.querySelector('#open-passage-tabs-btn').addEventListener('click', () => {
-            const input = overlay.querySelector('#passage-tabs-input');
-            const opened = this.openPassageReferencesInTabs(input.value);
-            if (opened > 0) {
-                document.body.removeChild(overlay);
-            }
+        const input = dialog.querySelector('#passage-tabs-input');
+        const error = dialog.querySelector('#tab-batch-error');
+        const submit = dialog.querySelector('#open-passage-tabs-btn');
+        input.addEventListener('input', () => {
+            submit.disabled = !input.value.trim();
+            input.removeAttribute('aria-invalid');
+            error.hidden = true;
         });
-
-        // Copy All button
-        overlay.querySelector('#copy-all-tabs-btn').addEventListener('click', () => {
-            const passageTabs = this.state.tabs.filter(t => !this.isHomeTab(t));
-            if (passageTabs.length > 0) {
-                const textToCopy = passageTabs.map(t => this.getTabLabel(t)).join(', ');
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(textToCopy).catch(err => {
-                        console.error('Failed to copy tabs text:', err);
-                        this.fallbackCopyText(textToCopy);
-                    });
-                } else {
-                    this.fallbackCopyText(textToCopy);
-                }
-            }
-            document.body.removeChild(overlay);
+        dialog.querySelector('form').addEventListener('submit', event => {
+            event.preventDefault();
+            if (this.openPassageReferencesInTabs(input.value)) return dismiss();
+            error.textContent = 'Check each passage and separate them with commas.';
+            error.hidden = false;
+            input.setAttribute('aria-invalid', 'true');
+            input.focus();
         });
-
-        // Close All button
-        overlay.querySelector('#close-all-tabs-btn').addEventListener('click', () => {
-            // Reset to a single home tab
-            this.state.tabs = [{
-                id: this.state.nextTabId++,
-                testament: null,
-                bookName: null,
-                chapterNumber: null,
-                scrollPosition: 0
-            }];
-            this.state.activeTabId = this.state.tabs[0].id;
-
-            this.saveStateToLocalStorage(); // Persist
-
-            this.goHome();
-            this.renderTabs();
-            document.body.removeChild(overlay);
+        copy.addEventListener('click', () => {
+            const labels = this.state.tabs.filter(tab => tab.chapterNumber).map(tab => this.getTabTitle(tab));
+            dismiss();
+            this.copyText(labels.join(', '), 'References copied');
         });
-
-        // Close on overlay click
-        overlay.addEventListener('click', (e) => {
-            if (e.target === overlay) {
-                document.body.removeChild(overlay);
-            }
+        closeAll.addEventListener('click', () => {
+            dismiss();
+            this.resetTabs();
         });
-
-        document.body.appendChild(overlay);
     },
 
-getBookAbbreviation(bookName) {
+    resetTabs() {
+        const home = { id: this.state.nextTabId++, testament: null, bookName: null, chapterNumber: null, scrollPosition: 0 };
+        this.state.tabs = [home];
+        this.state.activeTabId = home.id;
+        this.goHome();
+        this.renderTabs();
+        this.saveStateToLocalStorage();
+    },
+
+    getTabTitle(tab) {
+        if (!tab.chapterNumber) return tab.bookName || tab.testament || 'Home';
+        if (!tab.verseNumber) return `${tab.bookName} ${tab.chapterNumber}`;
+        const start = { bookName: tab.bookName, chapterNumber: tab.chapterNumber, verseNumber: tab.verseNumber };
+        const end = {
+            bookName: tab.endBookName || tab.bookName,
+            chapterNumber: tab.endChapterNumber || tab.chapterNumber,
+            verseNumber: tab.endVerseNumber || tab.verseRangeEnd || tab.verseNumber
+        };
+        return this.formatCollectionRange({ start, end });
+    },
+
+    getBookAbbreviation(bookName) {
         return this.bookAbbreviations[bookName] || bookName.substring(0, 3).toUpperCase();
     },
 
-createPassageRef(book, chapter, verseNumber) {
+    createPassageRef(book, chapter, verseNumber) {
         if (!book || !chapter || !verseNumber) return null;
         return {
             testament: this.state.testament,
@@ -91,12 +164,12 @@ createPassageRef(book, chapter, verseNumber) {
         };
     },
 
-findBook(testament, bookName) {
+    findBook(testament, bookName) {
         if (!testament || !bookName) return null;
         return DataManager.getTestamentBooks(testament).find(book => book.name === bookName) || null;
     },
 
-isSamePassagePoint(a, b) {
+    isSamePassagePoint(a, b) {
         return !!a && !!b &&
             a.testament === b.testament &&
             a.bookName === b.bookName &&
@@ -104,7 +177,7 @@ isSamePassagePoint(a, b) {
             a.verseNumber === b.verseNumber;
     },
 
-comparePassageRefs(a, b) {
+    comparePassageRefs(a, b) {
         const books = DataManager.books || [];
         const bookA = books.findIndex(book => book.name === a.bookName);
         const bookB = books.findIndex(book => book.name === b.bookName);
@@ -113,13 +186,13 @@ comparePassageRefs(a, b) {
         return a.verseNumber - b.verseNumber;
     },
 
-normalizePassageRange(start, end) {
+    normalizePassageRange(start, end) {
         return this.comparePassageRefs(start, end) <= 0
             ? { start, end }
             : { start: end, end: start };
     },
 
-applyPassageRangeToTab(tab, range) {
+    applyPassageRangeToTab(tab, range) {
         tab.testament = range.start.testament;
         tab.bookName = range.start.bookName;
         tab.chapterNumber = range.start.chapterNumber;
@@ -130,13 +203,16 @@ applyPassageRangeToTab(tab, range) {
         tab.endVerseNumber = range.end.verseNumber;
     },
 
-isHomeTab(tab) {
+    isHomeTab(tab) {
         return !!tab && !tab.bookName && !tab.chapterNumber && !tab.testament;
     },
 
-dedupeHomeTabs() {
-        const isEmptyHome = tab => this.isHomeTab(tab) && (!tab.navigationHistory || tab.navigationHistory.length <= 1);
-        const homeTabs = this.state.tabs.filter(isEmptyHome);
+    isBlankTab(tab) {
+        return this.isHomeTab(tab) && (!tab.navigationHistory || tab.navigationHistory.length <= 1);
+    },
+
+    dedupeHomeTabs() {
+        const homeTabs = this.state.tabs.filter(tab => this.isBlankTab(tab));
         if (homeTabs.length <= 1) return;
 
         const activeTab = this.state.tabs.find(tab => tab.id === this.state.activeTabId);
@@ -144,10 +220,10 @@ dedupeHomeTabs() {
             ? activeTab.id
             : homeTabs[0].id;
 
-        this.state.tabs = this.state.tabs.filter(tab => !isEmptyHome(tab) || tab.id === keepHomeTabId);
+        this.state.tabs = this.state.tabs.filter(tab => !this.isBlankTab(tab) || tab.id === keepHomeTabId);
     },
 
-getTabLabel(tab) {
+    getTabLabel(tab) {
         if (!tab.bookName || !tab.chapterNumber) {
             return tab.bookName ? this.getBookAbbreviation(tab.bookName) : tab.testament || 'Home';
         }
@@ -167,36 +243,34 @@ getTabLabel(tab) {
         return label;
     },
 
-openPassageReferencesInTabs(input) {
+    openPassageReferencesInTabs(input) {
         const refs = (input || '')
-            .split(',')
+            .split(/[,\n]/)
             .map(ref => ref.trim())
             .filter(Boolean)
-            .map(ref => this.parsePassageReference(ref))
-            .filter(Boolean);
+            .map(ref => this.parsePassageReference(ref));
+        return this.openPassageRangesInTabs(refs);
+    },
 
-        if (refs.length === 0) return 0;
+    openPassageRangesInTabs(refs) {
+        // Preserve every requested passage or let the reader correct the batch.
+        if (!refs.length || refs.some(ref => !ref)) return 0;
 
         this.saveCurrentTabState();
-        this.state.tabs = this.state.tabs.filter(tab => !this.isHomeTab(tab) || tab.navigationHistory?.length > 1);
+        this.state.tabs = this.state.tabs.filter(tab => !this.isBlankTab(tab));
 
         refs.forEach((range) => {
-            const tab = {
-                id: this.state.nextTabId++,
-                scrollPosition: 0
-            };
+            const tab = { id: this.state.nextTabId++ };
             this.applyPassageRangeToTab(tab, range);
             this.state.tabs.push(tab);
         });
 
         this.state.activeTabId = this.state.tabs[this.state.tabs.length - refs.length].id;
         this.switchTab(this.state.activeTabId, true);
-        this.renderTabs();
-        this.saveStateToLocalStorage();
         return refs.length;
     },
 
-parsePassageReference(reference) {
+    parsePassageReference(reference) {
         const raw = (reference || '').trim().replace(/[–—]/g, '-');
         if (!raw) return null;
 
@@ -248,47 +322,53 @@ parsePassageReference(reference) {
         return this.normalizePassageRange(start, end);
     },
 
-matchBookFromReference(reference) {
+    matchBookFromReference(reference) {
         const compactReference = reference.toLowerCase().replace(/\s+/g, '');
-        const candidates = (DataManager.books || [])
-            .flatMap(book => [
-                { book, label: book.name },
-                { book, label: this.getBookAbbreviation(book.name) }
-            ])
-            .sort((a, b) => b.label.length - a.label.length);
+        if (this.referenceBooks !== DataManager.books) {
+            this.referenceBooks = DataManager.books;
+            const aliases = { Psalm: ['Psalms', 'Ps'], John: ['Jn', 'Jhn'] };
+            this.referenceLabels = this.referenceBooks
+                .flatMap(book => [book.name, this.getBookAbbreviation(book.name), ...(aliases[book.name] || [])]
+                    .map(label => ({ book, label: label.toLowerCase().replace(/\s+/g, '') })))
+                .sort((a, b) => b.label.length - a.label.length);
+        }
 
-        for (const candidate of candidates) {
-            const compactLabel = candidate.label.toLowerCase().replace(/\s+/g, '');
-            if (compactReference.startsWith(compactLabel)) {
-                const length = this.getOriginalPrefixLength(reference, compactLabel);
-                return { book: candidate.book, length };
+        for (const { book, label } of this.referenceLabels) {
+            if (compactReference.startsWith(label)) {
+                return { book, length: this.getOriginalPrefixLength(reference, label) };
             }
         }
 
         return null;
     },
 
-getOriginalPrefixLength(reference, compactLabel) {
+    getOriginalPrefixLength(reference, compactLabel) {
         let consumed = 0;
         for (let i = 0; i < reference.length; i++) {
-            if (reference[i] !== ' ') consumed++;
+            if (!/\s/.test(reference[i])) consumed++;
             if (consumed === compactLabel.length) return i + 1;
         }
         return compactLabel.length;
     },
 
-getTestamentForBook(bookName) {
+    getTestamentForBook(bookName) {
         const index = (DataManager.books || []).findIndex(book => book.name === bookName);
         return index >= 0 && index < 39 ? 'Old Testament' : 'New Testament';
     },
 
-isValidPassageRef(ref) {
+    isValidPassageRef(ref) {
         const book = this.findBook(ref.testament, ref.bookName);
         const chapter = book?.chapters.find(ch => ch.number === ref.chapterNumber);
         return !!chapter && chapter.verses.some(verse => verse.number === ref.verseNumber);
     },
 
-createNewTab() {
+    startReadingTab() {
+        // A blank tab is already ready for a new passage.
+        if (this.state.currentView === 'homeView') this.openSearch();
+        else this.createNewTab();
+    },
+
+    createNewTab() {
         // Save current tab state before creating new one
         this.saveCurrentTabState();
 
@@ -321,7 +401,7 @@ createNewTab() {
         this.renderTabs();
     },
 
-saveCurrentTabState() {
+    saveCurrentTabState() {
         if (this.state.activeTabId === null) return;
 
         const currentTab = this.state.tabs.find(t => t.id === this.state.activeTabId);
@@ -350,7 +430,7 @@ saveCurrentTabState() {
         this.saveStateToLocalStorage(); // Persist
     },
 
-switchTab(tabId, restoreHistory = false) {
+    switchTab(tabId, restoreHistory = false) {
         if (tabId === this.state.activeTabId && !restoreHistory) return;
 
         // Save current tab state if we aren't bootstrapping
@@ -363,11 +443,16 @@ switchTab(tabId, restoreHistory = false) {
         if (!tab) return;
 
         this.state.activeTabId = tabId;
+        const firstVisit = tab.verseNumber && !tab.navigationHistory && tab.scrollPosition == null;
         this.ensureTabNavigation(tab);
         this.restoreTabNavigation(tab);
+        if (firstVisit) {
+            this.els.verseContent.querySelector('.passage-start')?.scrollIntoView?.({ block: 'center' });
+            this.saveCurrentTabState();
+        }
     },
 
-updateCurrentTabFromNavigation() {
+    updateCurrentTabFromNavigation() {
         // Called when user navigates to update the current tab
         if (this.state.activeTabId === null) {
             // Create initial tab if none exists
@@ -381,47 +466,70 @@ updateCurrentTabFromNavigation() {
             };
             this.state.tabs.push(initialTab);
             this.state.activeTabId = initialTab.id;
-            this.saveCurrentTabState();
-        } else {
-            this.saveCurrentTabState();
         }
+        this.saveCurrentTabState();
         this.renderTabs();
     },
 
-renderTabs() {
-        if (!this.els.tabsContainer) return;
-
-        this.dedupeHomeTabs();
-        this.els.tabsContainer.innerHTML = '';
-
-        this.state.tabs.forEach(tab => {
-            const tabEl = document.createElement('button');
-            tabEl.className = 'tab-item' + (tab.id === this.state.activeTabId ? ' active' : '');
-            tabEl.textContent = this.getTabLabel(tab);
-            tabEl.dataset.tabId = tab.id;
-
-            // Tap to switch tabs or open the active tab’s options.
-            tabEl.addEventListener('click', () => {
-                if (tabEl.dataset.suppressClick === 'true') {
-                    delete tabEl.dataset.suppressClick;
-                    return;
-                }
-                if (tab.id === this.state.activeTabId) this.showTabOptionsMenu(tab);
-                else this.switchTab(tab.id);
-            });
-
-            // Long press for options or drag to reorder.
-            this.bindTabLongPress(tabEl, tab);
-
-            this.els.tabsContainer.appendChild(tabEl);
+    createTabButton(tab) {
+        const button = document.createElement('button');
+        button.className = 'tab-item';
+        button.dataset.tabId = tab.id;
+        button.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
+        button.innerHTML = `<span></span>${tabIcon('chevron-down')}`;
+        button.addEventListener('click', event => {
+            if (event.detail && button.dataset.suppressClick) return;
+            if (tab.id === this.state.activeTabId) this.showTabOptionsMenu(tab);
+            else this.switchTab(tab.id);
         });
+        button.addEventListener('keydown', event => {
+            if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+            event.preventDefault();
+            const neighbor = event.key === 'ArrowLeft' ? button.previousElementSibling : button.nextElementSibling;
+            if (!neighbor) return;
+            if (event.altKey) {
+                this.reorderTab(tab.id, Number(neighbor.dataset.tabId));
+                button.focus();
+            } else neighbor.focus();
+        });
+        this.bindTabLongPress(button, tab);
+        return button;
+    },
+
+    renderTabs() {
+        const container = this.els.tabsContainer;
+        if (!container) return;
+        this.dedupeHomeTabs();
+
+        // Reuse buttons and their gesture handlers as the reader navigates.
+        this.tabButtons ??= new WeakMap();
+        this.state.tabs.forEach((tab, index) => {
+            let button = this.tabButtons.get(tab);
+            if (!button) {
+                button = this.createTabButton(tab);
+                this.tabButtons.set(tab, button);
+            }
+            const label = this.getTabTitle(tab);
+            const active = tab.id === this.state.activeTabId;
+            if (button.firstElementChild.textContent !== label || active !== button.classList.contains('active')) {
+                button.firstElementChild.textContent = label;
+                button.title = active ? `Edit ${label}` : label;
+                button.classList.toggle('active', active);
+                button.setAttribute('aria-current', active ? 'page' : 'false');
+                button.setAttribute('aria-haspopup', active ? 'dialog' : 'false');
+            }
+            const current = container.children[index];
+            if (button !== current) container.insertBefore(button, current || null);
+        });
+        while (container.childElementCount > this.state.tabs.length) container.lastElementChild.remove();
 
         this.ensureTabNavigation();
         this.updateNavigationButtons();
         this.updateTabsBarVisibility();
+        container.querySelector('.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     },
 
-reorderTab(sourceTabId, targetTabId) {
+    reorderTab(sourceTabId, targetTabId) {
         const sourceIndex = this.state.tabs.findIndex(tab => tab.id === sourceTabId);
         const targetIndex = this.state.tabs.findIndex(tab => tab.id === targetTabId);
         if (sourceIndex === -1 || targetIndex === -1 || sourceIndex === targetIndex) return false;
@@ -433,137 +541,80 @@ reorderTab(sourceTabId, targetTabId) {
         return true;
     },
 
-bindTabLongPress(tabEl, tab) {
-        let pressTimer = null;
-        let isLongPress = false;
-        let isDragging = false;
-        let didReorder = false;
-        let startX = 0;
-        let startY = 0;
-        let hasMoved = false;
-
-        const startPress = (e) => {
-            isLongPress = false;
-            delete tabEl.dataset.suppressClick;
-            hasMoved = false;
-
-            // Get starting position
-            if (e.touches && e.touches.length > 0) {
-                startX = e.touches[0].clientX;
-                startY = e.touches[0].clientY;
-            } else if (e.clientX !== undefined) {
-                startX = e.clientX;
-                startY = e.clientY;
-            }
-
-            pressTimer = setTimeout(() => {
-                if (!hasMoved) {
-                    isLongPress = true;
-                    isDragging = true;
-                    didReorder = false;
-                    tabEl.classList.add('dragging');
-                    if (navigator.vibrate) navigator.vibrate(20);
-                }
-            }, 600); // 600ms for long press
+    bindTabLongPress(button, tab) {
+        // Delay the reorder until release so the original pointer target stays mounted.
+        let press;
+        const cancel = () => {
+            if (!press) return;
+            clearTimeout(press.timer);
+            press.target?.classList.remove('tab-drop-target');
+            button.classList.remove('dragging');
+            press = null;
         };
-
-        const moveHandler = (e) => {
-            let currentX, currentY;
-            if (e.touches && e.touches.length > 0) {
-                currentX = e.touches[0].clientX;
-                currentY = e.touches[0].clientY;
-            } else if (e.clientX !== undefined) {
-                currentX = e.clientX;
-                currentY = e.clientY;
-            } else {
+        button.addEventListener('pointerdown', event => {
+            if (!event.isPrimary || event.button !== 0) return;
+            delete button.dataset.suppressClick;
+            button.setPointerCapture(event.pointerId);
+            press = { x: event.clientX, y: event.clientY };
+            press.timer = setTimeout(() => {
+                press.dragging = true;
+                button.classList.add('dragging');
+                button.dataset.suppressClick = 'true';
+                navigator.vibrate?.(20);
+            }, 500);
+        });
+        button.addEventListener('pointermove', event => {
+            if (!press || !event.isPrimary) return;
+            const { clientX: x, clientY: y } = event;
+            if (!press.dragging) {
+                if (Math.hypot(x - press.x, y - press.y) > 10) {
+                    button.dataset.suppressClick = 'true';
+                    cancel();
+                }
                 return;
             }
-
-            const deltaX = Math.abs(currentX - startX);
-            const deltaY = Math.abs(currentY - startY);
-
-            if (isDragging) {
-                const target = document.elementFromPoint(currentX, currentY);
-                const targetTab = target?.closest('.tab-item');
-                if (targetTab && targetTab.dataset.tabId) {
-                    const targetTabId = parseInt(targetTab.dataset.tabId, 10);
-                    if (targetTabId !== tab.id && this.reorderTab(tab.id, targetTabId)) {
-                        didReorder = true;
-                    }
-                }
-                if (e.cancelable) e.preventDefault();
-                return;
-            }
-
-            // If moved more than 10px, consider it scrolling/swiping
-            if (deltaX > 10 || deltaY > 10) {
-                hasMoved = true;
-                clearTimeout(pressTimer);
-            }
-        };
-
-        const endPress = (e) => {
-            clearTimeout(pressTimer);
-            if (hasMoved || isLongPress) tabEl.dataset.suppressClick = 'true';
-            if (isLongPress) {
-                e.preventDefault();
-                e.stopPropagation();
-                tabEl.classList.remove('dragging');
-                if (!didReorder) {
-                    this.showTabOptionsMenu(tab);
-                }
-            }
-            isDragging = false;
-            didReorder = false;
-        };
-
-        const cancelPress = () => {
-            clearTimeout(pressTimer);
-            tabEl.classList.remove('dragging');
-            hasMoved = false;
-            isDragging = false;
-            didReorder = false;
-        };
-
-        tabEl.addEventListener('touchstart', startPress, { passive: true });
-        tabEl.addEventListener('touchmove', moveHandler, { passive: true });
-        tabEl.addEventListener('touchend', endPress, { passive: false });
-        tabEl.addEventListener('touchcancel', cancelPress);
-        tabEl.addEventListener('mousedown', startPress);
-        tabEl.addEventListener('mousemove', moveHandler);
-        tabEl.addEventListener('mouseup', endPress);
-        tabEl.addEventListener('mouseleave', cancelPress);
+            const target = document.elementFromPoint(x, y)?.closest('.tab-item');
+            if (target === press.target) return;
+            press.target?.classList.remove('tab-drop-target');
+            press.target = target === button ? null : target;
+            press.target?.classList.add('tab-drop-target');
+        });
+        button.addEventListener('touchmove', event => {
+            if (press?.dragging && event.cancelable) event.preventDefault();
+        }, { passive: false });
+        button.addEventListener('contextmenu', event => event.preventDefault());
+        button.addEventListener('pointercancel', cancel);
+        button.addEventListener('lostpointercapture', cancel);
+        button.addEventListener('pointerup', event => {
+            if (!press || !event.isPrimary) return;
+            const { target, dragging } = press;
+            cancel();
+            if (!dragging) return;
+            if (target) this.reorderTab(tab.id, Number(target.dataset.tabId));
+            else this.showTabOptionsMenu(tab);
+        });
     },
 
-showTabOptionsMenu(tab) {
-        // Create overlay
-        const overlay = document.createElement('div');
-        overlay.className = 'tab-options-overlay';
-        overlay.innerHTML = `
-            <div class="tab-options-popup">
-                <p>Tab: ${this.getTabLabel(tab)}</p>
-                <div class="tab-options-buttons">
-                    <label class="passage-edit-label" for="edit-tab-passage">Passage range</label>
-                    <div class="passage-edit-row">
-                        <input id="edit-tab-passage" class="passage-tabs-input" placeholder="John 3:16-18" autocomplete="off" aria-describedby="passage-edit-error">
-                        <button class="tab-options-action" id="save-tab-passage-btn" disabled>Update</button>
-                    </div>
-                    <p id="passage-edit-error" class="passage-edit-error" role="alert" hidden></p>
-                    <button class="tab-options-action" id="copy-single-tab-btn">Copy Passage Reference</button>
-                    <button class="tab-options-danger" id="close-single-tab-btn">Close Tab</button>
-                    <button class="tab-options-cancel">Cancel</button>
+    showTabOptionsMenu(tab) {
+        const { dialog, dismiss } = openTabDialog('Edit tab', `
+            <div class="tab-passages-form">
+                <label for="edit-tab-passage">Passage or chapter</label>
+                <div class="passage-edit-row">
+                    <input id="edit-tab-passage" placeholder="John 3:16–18" autocomplete="off"
+                        spellcheck="false" aria-describedby="passage-edit-error" autofocus>
+                    <button id="save-tab-passage-btn" class="tab-submit" disabled>Update</button>
                 </div>
+                <p id="passage-edit-error" class="passage-edit-error" role="alert" hidden></p>
             </div>
-        `;
-
-        const input = overlay.querySelector('#edit-tab-passage');
-        if (tab.bookName && tab.chapterNumber) {
-            const start = { testament: tab.testament, bookName: tab.bookName, chapterNumber: tab.chapterNumber, verseNumber: tab.verseNumber || 1 };
-            const end = { ...start, bookName: tab.endBookName || tab.bookName, chapterNumber: tab.endChapterNumber || tab.chapterNumber, verseNumber: tab.endVerseNumber || tab.verseRangeEnd || start.verseNumber };
-            input.value = tab.verseNumber ? this.formatCollectionRange({ start, end }) : `${tab.bookName} ${tab.chapterNumber}`;
-        }
-        const updateButton = overlay.querySelector('#save-tab-passage-btn');
-        const error = overlay.querySelector('.passage-edit-error');
+            <footer class="tab-dialog-footer">
+                <button id="copy-single-tab-btn">${tabIcon('copy')} Copy reference</button>
+                <button class="tab-danger" id="close-single-tab-btn">${tabIcon('trash')} Close tab</button>
+            </footer>
+        `);
+        const input = dialog.querySelector('#edit-tab-passage');
+        if (tab.chapterNumber) input.value = this.getTabTitle(tab);
+        const updateButton = dialog.querySelector('#save-tab-passage-btn');
+        const error = dialog.querySelector('.passage-edit-error');
         const originalRange = this.parsePassageReference(input.value);
         const validateInput = () => {
             const range = this.parsePassageReference(input.value);
@@ -592,92 +643,50 @@ showTabOptionsMenu(tab) {
             this.applyPassageRangeToTab(tab, range);
             this.renderTabs();
             this.saveStateToLocalStorage();
-            overlay.remove();
+            dismiss();
         };
         updateButton.addEventListener('click', saveRange);
         input.addEventListener('keydown', event => {
-            if (event.key === 'Enter') saveRange();
+            if (event.key !== 'Enter' || event.isComposing) return;
+            // Avoid activating the opener when the dialog restores focus.
+            event.preventDefault();
+            saveRange();
         });
 
-        // Cancel button
-        overlay.querySelector('.tab-options-cancel').addEventListener('click', () => {
-            document.body.removeChild(overlay);
+        const copy = dialog.querySelector('#copy-single-tab-btn');
+        copy.disabled = !tab.chapterNumber;
+        copy.addEventListener('click', () => {
+            dismiss();
+            this.copyText(this.getTabTitle(tab), 'Reference copied');
         });
-
-        // Copy button
-        overlay.querySelector('#copy-single-tab-btn').addEventListener('click', () => {
-            if (!this.isHomeTab(tab)) {
-                const textToCopy = this.getTabLabel(tab);
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(textToCopy).catch(err => {
-                        console.error('Failed to copy tab text:', err);
-                        this.fallbackCopyText(textToCopy);
-                    });
-                } else {
-                    this.fallbackCopyText(textToCopy);
-                }
-            }
-            document.body.removeChild(overlay);
-        });
-
-        // Delete (Close) button
-        overlay.querySelector('#close-single-tab-btn').addEventListener('click', () => {
+        dialog.querySelector('#close-single-tab-btn').addEventListener('click', () => {
+            dismiss();
             this.deleteTab(tab.id);
-            document.body.removeChild(overlay);
         });
-
-        // Close on overlay click
-        overlay.addEventListener('click', (e) => {
-            if (e.target === overlay) {
-                document.body.removeChild(overlay);
-            }
-        });
-
-        document.body.appendChild(overlay);
     },
 
-deleteTab(tabId) {
+    deleteTab(tabId) {
         const tabIndex = this.state.tabs.findIndex(t => t.id === tabId);
         if (tabIndex === -1) return;
+        if (this.state.tabs.length === 1) return this.resetTabs();
 
-        // Can't delete the last tab - just reset it instead
-        if (this.state.tabs.length === 1) {
-            this.state.tabs[0] = {
-                id: this.state.nextTabId++,
-                testament: null,
-                bookName: null,
-                chapterNumber: null,
-                scrollPosition: 0
-            };
-            this.state.activeTabId = this.state.tabs[0].id;
-            this.goHome();
-            this.renderTabs();
-            return;
-        }
-
-        // Remove the tab
         this.state.tabs.splice(tabIndex, 1);
-
-        // If deleted tab was active, switch to another
         if (this.state.activeTabId === tabId) {
-            const newActiveIndex = Math.min(tabIndex, this.state.tabs.length - 1);
-            const newActiveTab = this.state.tabs[newActiveIndex];
-            this.state.activeTabId = newActiveTab.id;
-
-            this.switchTab(newActiveTab.id, true);
+            const nextTab = this.state.tabs[Math.min(tabIndex, this.state.tabs.length - 1)];
+            this.switchTab(nextTab.id, true);
+        } else {
+            this.renderTabs();
+            this.saveStateToLocalStorage();
         }
-
-        this.renderTabs();
-        this.saveStateToLocalStorage(); // Persist
     },
 
-updateTabsBarVisibility() {
-        if (!this.els.tabsBar) return;
-
-        if (this.state.tabs.length > 0) {
-            this.els.tabsBar.classList.remove('hidden');
-        } else {
-            this.els.tabsBar.classList.add('hidden');
+    updateTabsBarVisibility() {
+        const count = this.state.tabs.length;
+        const badge = document.getElementById('tab-count');
+        if (badge) badge.textContent = count;
+        if (this.els.tabsBar) {
+            this.els.tabsBar.dataset.count = count;
+            this.els.tabsBar.classList.toggle('hidden', !count);
         }
     }
 };

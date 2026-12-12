@@ -1,0 +1,144 @@
+/** @jest-environment jsdom */
+
+// Use the production markup and scripture, including real book ordering.
+const fs = require('node:fs');
+const path = require('node:path');
+const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+
+beforeAll(async () => {
+    document.documentElement.innerHTML = html;
+    document.documentElement.dataset.theme = html.match(/<html[^>]+data-theme="(\w+)"/)[1];
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    require('../js/data');
+    require('../js/audio');
+    require('../js/app-navigation');
+    require('../js/app-nimble');
+    require('../js/app-verse-selection');
+    require('../js/app-tabs');
+    require('../js/app-search');
+    require('../js/app-collections');
+    require('../js/app-home');
+    require('../js/app');
+    DataManager.init = async () => {
+        DataManager.bibleData = require('../data/esv.json');
+        DataManager.processData();
+        return true;
+    };
+    await App.init();
+});
+
+const get = selector => document.querySelector(selector);
+const click = selector => get(selector).click();
+
+beforeEach(() => App.goHome());
+
+test('first visit is dark and either theme can be saved for the next visit', () => {
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    click('#theme-btn');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(localStorage.getItem('nimbleBibleTheme')).toBe('light');
+    click('#theme-btn');
+    expect(localStorage.getItem('nimbleBibleTheme')).toBe('dark');
+    expect(get('meta[name="theme-color"]').content).toBe('#10191e');
+});
+
+test('daily rotation stays tied to actual ESV text and the displayed verse opens directly', () => {
+    jest.useFakeTimers();
+    try {
+        for (let i = 1; i <= 14; i++) {
+            jest.setSystemTime(new Date(2026, 0, i, 12));
+            App.renderDailyVerse();
+            const range = App.parsePassageReference(get('#daily-ref').textContent);
+            const { bookName, chapterNumber, verseNumber } = range.start;
+            const original = DataManager.bibleData[bookName][chapterNumber][verseNumber];
+            expect(get('#daily-verse').textContent).toBe('“' + original.replace(/\s+/g, ' ').trim() + '”');
+        }
+        click('#daily-open');
+        expect(App.state.currentPassageRange).toEqual(App.daily.range);
+        expect(get('#copy-verse-btn').disabled).toBe(false);
+    } finally {
+        jest.useRealTimers();
+    }
+});
+
+test('custom shortcuts reject invalid entries and open the saved range after editing', () => {
+    click('#edit-shortcuts');
+    get('#shortcut-fields input').value = 'John 999';
+    click('#shortcuts-form .primary-btn');
+    expect(get('#shortcut-error').hidden).toBe(false);
+    get('#shortcut-fields input').value = 'Romans 8:1-4';
+    click('#shortcuts-form .primary-btn');
+    expect(JSON.parse(localStorage.getItem('nimbleBibleShortcuts'))[0]).toBe('Romans 8:1–4');
+    click('#shortcut-list button');
+    expect(document.querySelectorAll('.passage-selected')).toHaveLength(4);
+    expect(get('#chapter-title').textContent).toBe('Romans 8');
+    click('.brand');
+    expect(get('#recent-list strong').textContent).toBe('Romans 8');
+});
+
+test('All books preserves the canonical testament and chapter arrows cross the boundary', () => {
+    click('button[data-books]');
+    expect(document.querySelectorAll('#book-list button')).toHaveLength(66);
+    click('#book-list button:nth-child(39)');
+    click('#chapter-list button:last-child');
+    click('#read-chapter');
+    expect(App.state.testament).toBe('Old Testament');
+    click('#next-chapter');
+    expect(get('#chapter-title').textContent).toBe('Matthew 1');
+    expect(App.state.testament).toBe('New Testament');
+    click('#prev-chapter');
+    expect(get('#chapter-title').textContent).toBe('Malachi 4');
+});
+
+test('focus mode, history and keyboard selection preserve reader state', () => {
+    click('#shortcut-list button:nth-child(2)');
+    click('#focus-reader');
+    expect(get('#app').classList.contains('focused')).toBe(true);
+    click('#verse-2 .verse-text');
+    expect(get('#verse-2 .verse-text').getAttribute('aria-pressed')).toBe('true');
+    expect(get('#save-collection-btn').disabled).toBe(false);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(get('#app').classList.contains('focused')).toBe(false);
+    get('#verse-content').scrollTop = 150;
+    click('.brand');
+    click('#home-history .back-btn');
+    expect(get('#verse-content').scrollTop).toBe(150);
+});
+
+test('recently read resumes the last position in this tab while quick access opens at the start', () => {
+    click('#shortcut-list button:nth-child(2)');
+    get('#verse-content').scrollTop = 250;
+    click('.brand');
+    expect(get('#recent-list small').textContent).toBe('Resume reading');
+    click('#recent-list button');
+    expect(get('#verse-content').scrollTop).toBe(250);
+    click('.brand');
+    click('#shortcut-list button:nth-child(2)');
+    expect(get('#verse-content').scrollTop).toBe(0);
+});
+
+test('an interrupted hold on the verse grid leaves the grid open', () => {
+    click('#btn-ot');
+    click('#book-list button');
+    click('#chapter-list button');
+    App.startNimbleMode({ testament: 'Old Testament', book: App.state.book, chapter: App.state.chapter, verse: 1 });
+    document.dispatchEvent(new Event('touchcancel'));
+    expect(App.state.nimble.active).toBe(false);
+    expect(App.state.currentView).toBe('verseListView');
+    expect(document.querySelector('.nimble-anchor')).toBeNull();
+});
+
+test('each audio slider step advances exactly one verse', () => {
+    App.openHomeReference('Psalm 119');
+    const slider = get('#audio-range');
+    expect(slider.max).toBe('175');
+    expect(slider.step).toBe('1');
+    slider.value = '1';
+    const verse = get('#verse-2');
+    verse.scrollIntoView = jest.fn();
+    window.matchMedia = jest.fn(() => ({ matches: true }));
+    slider.dispatchEvent(new Event('input'));
+    expect(get('#audio-time').textContent).toBe('Verse 2 of 176');
+    expect(verse.classList.contains('audio-active')).toBe(true);
+});
