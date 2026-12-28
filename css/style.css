@@ -44,8 +44,24 @@
     --shadow: 0 20px 80px #0006;
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 ::selection { background: color-mix(in srgb, var(--blue) 40%, transparent); }
+
+/* Reserve long presses for Nimble navigation and verse selection on touchscreens. */
+@media (any-pointer: coarse) {
+    * {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+    input, textarea, [contenteditable]:not([contenteditable="false"]) {
+        -webkit-touch-callout: default;
+        -webkit-user-select: text;
+        user-select: text;
+    }
+    ::selection { background: rgb(128 128 128 / 35%); }
+}
+
 html, body, #app { height: 100%; }
 body {
     margin: 0;
@@ -70,7 +86,6 @@ button {
     padding: 0;
     cursor: pointer;
     touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
