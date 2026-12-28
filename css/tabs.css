@@ -79,57 +79,47 @@
 .tab-item.dragging { opacity: .6; cursor: grabbing; }
 .tab-item.tab-drop-target { box-shadow: inset 0 0 0 2px var(--accent); }
 
-/* Position feedback floats over the reader without changing its height. */
+/* A compact copy of the proposed order, independent of the scrolling strip. */
 .tab-drag-hint {
     position: absolute;
     z-index: 5;
-    bottom: calc(100% + 8px);
+    bottom: calc(100% + 6px);
     left: 50%;
     transform: translateX(-50%);
-    width: min(310px, calc(100% - 24px));
+    width: min(calc(var(--tab-count) * 44px + 6px), calc(100% - 16px), var(--width));
+    /* Fit whole rows of 32px tiles and 4px gaps, plus outer padding and borders. */
+    max-height: 36dvh;
+    max-height: calc(round(down, 36dvh - 6px, 36px) + 6px);
+    overflow: hidden;
+    scroll-padding-block: 4px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 8px;
-    padding: 9px 14px 13px;
-    border-radius: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(31px, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
     background: var(--surface);
     border: 1px solid var(--line);
     box-shadow: 0 5px 24px #07132940;
     pointer-events: none;
-    font-size: .875rem;
-    line-height: 1.4;
 }
 
-.tab-drag-hint strong, .tab-drag-destination {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.tab-drag-hint > span {
+    display: grid;
+    place-content: center;
+    text-align: center;
+    min-height: 32px;
+    border-radius: 7px;
+    background: var(--paper);
+    color: var(--muted);
+    font-size: .625rem;
+    font-weight: 650;
+    line-height: 1.15;
 }
-.tab-drag-position { font-weight: 650; font-variant-numeric: tabular-nums; color: var(--accent); }
-.tab-drag-destination { grid-column: 1 / -1; font-size: .8rem; color: var(--muted); }
-.tab-drag-track {
-    grid-column: 1 / -1;
-    position: relative;
-    margin: 10px 5px 0;
-    height: 3px;
-    border-radius: 3px;
-    background: linear-gradient(to right, var(--line) min(var(--from), var(--to)),
-        var(--accent) 0 max(var(--from), var(--to)), var(--line) 0);
-}
-.tab-drag-track::before, .tab-drag-track::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: var(--from);
-    transform: translate(-50%, -50%);
-    width: 6px;
-    height: 6px;
-    border: 2px solid var(--accent);
-    border-radius: 50%;
-    background: var(--surface);
-}
-.tab-drag-track::after { left: var(--to); background: var(--accent); }
+.tab-drag-hint b { color: var(--ink); font-weight: 550; letter-spacing: -.025em; }
+.tab-drag-hint .icon { width: 15px; height: 15px; }
+.tab-drag-hint .tab-drag-origin { outline: 1px dashed var(--accent); outline-offset: -1px; }
+.tab-drag-hint .tab-drag-moving { background: var(--accent); color: var(--on-accent); }
+.tab-drag-moving b { color: inherit; font-weight: 700; }
 
 /* The manager and editor share one set of controls and layout. */
 .tab-options-overlay {

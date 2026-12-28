@@ -3,23 +3,37 @@ function tabIcon(name) {
 }
 
 // Only the strip scrolls during a drag. Keep the captured button mounted until release.
-function startTabDrag(bar, button) {
+function startTabDrag(app, button) {
     const strip = button.parentElement;
     const tabs = Array.from(strip.children);
     const origin = tabs.indexOf(button);
-    const percent = index => (tabs.length === 1 ? 50 : 100 * index / (tabs.length - 1)) + '%';
     const hint = document.createElement('div');
     hint.className = 'tab-drag-hint';
     hint.setAttribute('role', 'status');
-    hint.innerHTML = `
-        <strong></strong><span class="tab-drag-position"></span>
-        <span class="tab-drag-destination"></span>
-        <span class="tab-drag-track" aria-hidden="true"></span>`;
-    hint.querySelector('strong').textContent = button.getAttribute('aria-label');
-    const position = hint.querySelector('.tab-drag-position');
-    const destination = hint.querySelector('.tab-drag-destination');
-    hint.style.setProperty('--from', percent(origin));
-    bar.appendChild(hint);
+    hint.style.setProperty('--tab-count', tabs.length);
+
+    // Build the miniature tabs once. Only the dragged tile moves in the preview.
+    for (const tab of app.state.tabs) {
+        const tile = document.createElement('span');
+        tile.setAttribute('aria-hidden', 'true');
+        if (tab.bookName) {
+            tile.textContent = app.getBookAbbreviation(tab.bookName);
+            if (tab.chapterNumber) {
+                const ref = document.createElement('b');
+                ref.textContent = tab.chapterNumber + (tab.verseNumber ? ':' + tab.verseNumber : '');
+                tile.appendChild(ref);
+            }
+        } else if (tab.testament === 'Old Testament' || tab.testament === 'New Testament') {
+            tile.textContent = tab.testament === 'Old Testament' ? 'OT' : 'NT';
+        } else {
+            tile.innerHTML = tabIcon(tab.testament ? 'book' : 'home');
+        }
+        hint.appendChild(tile);
+    }
+    const moving = hint.children[origin];
+    moving.className = 'tab-drag-moving';
+    const others = Array.from(hint.children).filter(tile => tile !== moving);
+    app.els.tabsBar.appendChild(hint);
     button.classList.add('dragging');
 
     let target, x, y, frame, lastTime;
@@ -29,12 +43,11 @@ function startTabDrag(bar, button) {
         target?.classList.remove('tab-drop-target');
         target = next;
         target?.classList.add('tab-drop-target');
-        const start = origin + 1;
-        position.textContent = (target ? start + ' → ' + (index + 1) : start) + ' of ' + tabs.length;
-        destination.textContent = target
-            ? (index < origin ? 'Before ' : 'After ') + target.getAttribute('aria-label')
-            : x == null ? 'Release to edit' : 'Release to cancel';
-        hint.style.setProperty('--to', percent(index));
+        hint.children[origin].classList.remove('tab-drag-origin');
+        hint.insertBefore(moving, others[index] || null);
+        if (target) hint.children[origin].classList.add('tab-drag-origin');
+        hint.setAttribute('aria-label', button.getAttribute('aria-label') + ', ' + (index + 1) + ' of ' + tabs.length);
+        if (hint.scrollHeight > hint.clientHeight) moving.scrollIntoView({ block: 'nearest' });
     };
     showTarget(origin);
 
@@ -67,7 +80,6 @@ function startTabDrag(bar, button) {
 
     return {
         move(clientX, clientY) {
-            if (x == null) target = undefined;
             x = clientX;
             y = clientY;
             update();
@@ -646,7 +658,7 @@ globalThis.AppTabs = {
             window.addEventListener('blur', cancel);
             window.addEventListener('pointerdown', otherPointer);
             press.timer = setTimeout(() => {
-                press.drag = startTabDrag(this.els.tabsBar, button);
+                press.drag = startTabDrag(this, button);
                 button.dataset.suppressClick = 'true';
                 navigator.vibrate?.(20);
             }, 500);

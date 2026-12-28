@@ -119,13 +119,18 @@ describe('long-press tab dragging', () => {
     test('scrolls past tabs while held, reverses, and commits exactly the previewed order on release', () => {
         jest.advanceTimersByTime(500);
         const hint = query('.tab-drag-hint');
-        expect(hint.textContent).toContain('2 of 3');
+        const preview = () => Array.from(hint.children, tile => tile.textContent);
+        const moving = query('.tab-drag-moving');
+        expect(preview()).toEqual(['', 'PSA1:1', 'JHN1:2']);
+        expect(hint.children[1]).toBe(moving);
+        expect(hint.firstElementChild.querySelector('use').getAttribute('href')).toBe('#i-home');
         pointer('pointermove', 169);
         expect(query('.tab-drop-target')).toBeNull();
         jest.advanceTimersByTime(400);
         expect(strip.scrollLeft).toBeGreaterThan(70);
-        expect(hint.textContent).toContain('2 → 3 of 3');
-        expect(hint.textContent).toContain('After John 1:2');
+        expect(preview()).toEqual(['', 'JHN1:2', 'PSA1:1']);
+        expect(hint.lastElementChild).toBe(moving);
+        expect(hint.children[1].classList.contains('tab-drag-origin')).toBe(true);
         pointer('pointermove', 120);
         const paused = strip.scrollLeft;
         jest.advanceTimersByTime(200);
@@ -133,8 +138,9 @@ describe('long-press tab dragging', () => {
         pointer('pointermove', 41);
         jest.advanceTimersByTime(500);
         expect(strip.scrollLeft).toBe(0);
-        expect(hint.textContent).toContain('2 → 1 of 3');
-        expect(hint.textContent).toContain('Before Home');
+        expect(preview()).toEqual(['PSA1:1', '', 'JHN1:2']);
+        expect(hint.firstElementChild).toBe(moving);
+        expect(hint.getAttribute('aria-label')).toContain('1 of 3');
         expect(app.state.tabs.map(tab => tab.id)).toEqual([1, 2, 3]);
         pointer('pointerup', 41);
         expect(app.state.tabs.map(tab => tab.id)).toEqual([2, 1, 3]);
