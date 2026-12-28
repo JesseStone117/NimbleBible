@@ -5,6 +5,7 @@ globalThis.AppNimble = {
         if (this.state.nimble.active) return;
 
         this.state.nimble.active = true;
+        this.els.app.classList.add('nimble-active');
 
         if (context.fromNewTab) {
             this.createNewTab();
@@ -498,6 +499,7 @@ globalThis.AppNimble = {
         const rangeEndRef = this.state.nimble.rangeEndRef;
 
         this.state.nimble.active = false;
+        this.els.app.classList.remove('nimble-active');
         this.state.nimble.verseAnchor = null;
         this.state.nimble.verseDragEnd = null;
         this.state.nimble.lastPoint = null;

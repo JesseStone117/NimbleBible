@@ -253,6 +253,33 @@ dialog[open] { animation: enter .15s ease-out; }
 [data-theme="dark"] .big-btn { background: #203665; color: #e5eeff; }
 [data-theme="dark"] #btn-nt { background: #193c59; color: #e2f2ff; }
 [data-theme="dark"] .big-btn::before { opacity: .88; filter: grayscale(1) invert(1) contrast(1.25); mix-blend-mode: screen; }
+
+/* Keep the targets still while the pointer travels from the Nimble button. */
+.nimble-prompt, .nimble-active .nimble-tip > :first-child { display: none; }
+.nimble-active .nimble-prompt { display: inline; color: var(--accent); font-weight: 650; }
+.nimble-active .big-btn { --cue: var(--accent); }
+.nimble-active .big-btn::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    box-shadow: inset 0 0 0 2px var(--cue),
+        inset 0 0 22px color-mix(in srgb, var(--cue) 24%, transparent),
+        0 0 14px color-mix(in srgb, var(--cue) 48%, transparent);
+}
+.nimble-active .big-btn .icon {
+    color: var(--on-accent); background: var(--cue); border-radius: 50%;
+    box-shadow: 0 0 0 4px var(--cue);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .nimble-active .big-btn:not(.active)::after { animation: nimble-pulse 1.35s ease-in-out infinite; }
+}
+@keyframes nimble-pulse { 50% { opacity: .48; } }
+
+/* A steady gold target and the existing progress stroke confirm the dwell. */
+.nimble-active .big-btn.active { --cue: #9a5007; }
+[data-theme="dark"] .nimble-active .big-btn.active { --cue: #ffd182; }
+.nimble-active .big-btn.active .icon { transform: translateX(6px); }
+.nimble-active .big-btn.active .progress-border__path { stroke: var(--cue); }
+.nimble-active .testaments:has(.active) .big-btn:not(.active)::after { animation: none; opacity: .4; }
+
 .shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .shortcut {
     display: flex; align-items: center; gap: 14px;

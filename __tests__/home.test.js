@@ -149,16 +149,42 @@ test('holding Nimble brings the testament choices into reach and suppresses the 
         button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
         jest.advanceTimersByTime(499);
         expect(App.state.nimble.active).toBe(false);
+        expect(get('#app.nimble-active')).toBeNull();
         jest.advanceTimersByTime(1);
         expect(App.state.nimble.active).toBe(true);
+        expect(document.querySelectorAll('.nimble-active .view.active .big-btn')).toHaveLength(2);
         expect(testament.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
         button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
         expect(App.state.nimble.active).toBe(false);
         expect(get('#search-modal').open).toBe(false);
         expect(get('#nimble-nav-btn .progress-container')).toBeNull();
+        expect(get('#app.nimble-active')).toBeNull();
     } finally {
         delete testament.scrollIntoView;
+        jest.useRealTimers();
+    }
+});
+
+test('moving between Testaments transfers the hover and cancelling clears both cues', () => {
+    jest.useFakeTimers();
+    const original = document.elementFromPoint;
+    try {
+        App.startNimbleMode({ fromNewTab: true });
+        for (const selector of ['#btn-ot', '#btn-nt']) {
+            document.elementFromPoint = () => get(selector + ' strong');
+            App.handleNimbleMove({ touches: [{ clientX: 10, clientY: 10 }] });
+            jest.advanceTimersByTime(200);
+            expect(get('.big-btn.active')).toBe(get(selector));
+            expect(document.querySelectorAll('.big-btn .progress-container')).toHaveLength(1);
+            expect(get(selector + ' .progress-container')).not.toBeNull();
+        }
+        document.dispatchEvent(new Event('touchcancel'));
+        jest.advanceTimersByTime(700);
+        expect(get('#app.nimble-active, .big-btn.active, .big-btn .progress-container')).toBeNull();
+        expect(App.state.currentView).toBe('homeView');
+    } finally {
+        document.elementFromPoint = original;
         jest.useRealTimers();
     }
 });
