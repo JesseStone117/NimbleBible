@@ -60,6 +60,7 @@
     <div id="app" data-current-view="homeView" aria-busy="true" inert>
         <header class="masthead">
             <div class="masthead-inner">
+                <button class="icon-btn menu-btn" aria-label="Open menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="library-dialog"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
                 <button class="brand" data-home aria-label="NimbleBible home">
                     <svg viewBox="0 0 44 40" width="43" height="39" aria-hidden="true">
                         <g stroke="#c58934" stroke-linecap="round" stroke-width="2.2">
@@ -141,7 +142,7 @@
             </section>
 
             <nav id="passage-nav" class="path wrap" aria-label="Passage navigation">
-                <button data-home class="icon-btn phone-action" aria-label="Home"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg></button>
+                <button class="icon-btn menu-btn phone-action" aria-label="Open menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="library-dialog"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
                 <button class="back-btn icon-btn" aria-label="Back" title="Back"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
                 <button class="forward-btn icon-btn" aria-label="Forward" title="Forward"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
                 <div id="breadcrumb"></div>
@@ -149,8 +150,6 @@
                 <button id="picker-title" aria-expanded="false">
                     <span></span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
                 </button>
-                <button data-settings class="icon-btn reader-action type-btn" aria-label="Reading settings">Aa</button>
-                <button class="icon-btn reader-action" id="enter-focus" aria-label="Focus mode"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg></button>
                 <button id="mobile-search" class="icon-btn phone-action" aria-label="Search the Bible"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
             </nav>
             <section id="book-view" class="view hidden">
@@ -180,7 +179,7 @@
             </section>
             <section id="verse-view" class="view hidden">
                 <div class="reader-head">
-                    <button id="reader-menu" class="icon-btn" aria-label="Passage navigation and settings" aria-expanded="false" aria-controls="passage-nav"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+                    <button id="reader-menu" class="icon-btn menu-btn" aria-label="Open menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="library-dialog"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
                     <button class="icon-btn" id="reader-search" aria-label="Search the Bible"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
                     <button data-settings class="icon-btn type-btn phone-type" aria-label="Reading settings">Aa</button>
                     <button class="icon-btn" id="prev-chapter" aria-label="Previous chapter"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
@@ -215,7 +214,7 @@
                         <svg class="icon" aria-hidden="true"><use href="#i-headphones"/></svg><span class="tool-label">Reading tools</span>
                         <svg class="icon toggle-arrow" aria-hidden="true"><use href="#i-chevron-down"/></svg>
                     </button>
-                    <button id="collections-btn" aria-label="Collections" title="Collections" aria-haspopup="dialog">
+                    <button id="collections-btn" aria-label="Collections" title="Collections" aria-haspopup="dialog" aria-expanded="false" aria-controls="library-dialog">
                         <svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span class="tool-label">Collections</span>
                     </button>
                     <button id="nimble-nav-btn" aria-label="Nimble navigation" aria-description="Tap for a new passage, or hold and drag to choose a passage." title="New passage · Hold and drag for Nimble navigation">

@@ -9,7 +9,10 @@ beforeAll(async () => {
     document.documentElement.innerHTML = html;
     document.documentElement.dataset.theme = html.match(/<html[^>]+data-theme="(\w+)"/)[1];
     HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+        this.dispatchEvent(new Event('close'));
+    };
     require('../js/data');
     require('../js/audio');
     require('../js/app-navigation');
@@ -198,6 +201,45 @@ test('an interrupted hold on the verse grid leaves the grid open', () => {
     expect(App.state.nimble.active).toBe(false);
     expect(App.state.currentView).toBe('verseListView');
     expect(document.querySelector('.nimble-anchor')).toBeNull();
+});
+
+test('chapter and verse pickers prefix numbers without changing the passage or reader', () => {
+    App.openChapterList(DataManager.getBook('Psalm'));
+    const chapter = get('#chapter-list [aria-label="Chapter 119"]');
+    expect(chapter.textContent).toBe('C119');
+    chapter.click();
+    const verse = get('#verse-list [aria-label="Verse 176"]');
+    expect(verse.textContent).toBe('v176');
+    verse.click();
+    expect(get('#chapter-title').textContent).toBe('Psalm 119');
+    expect(get('#verse-176 .verse-num').textContent).toBe('176');
+});
+
+test('the menu opens the same collections and settings drawer across views', () => {
+    const drawer = get('#library-dialog');
+    for (const selector of ['.masthead .menu-btn', '.path .menu-btn', '#reader-menu']) {
+        if (selector === '.path .menu-btn') click('#btn-nt');
+        if (selector === '#reader-menu') App.openHomeReference('John 3');
+        click(selector);
+        expect(drawer.open).toBe(true);
+        expect(get('.library-nav [aria-current]').dataset.libraryPage).toBe('collections');
+        click('[data-library-page="settings"]');
+        expect(get('.library-nav [aria-current]').dataset.libraryPage).toBe('settings');
+        expect(drawer.querySelector('[name="omitVerseNumbers"]')).not.toBeNull();
+        expect(drawer.querySelector('#export-data')).not.toBeNull();
+        click('[data-library-page="collections"]');
+        expect(drawer.querySelector('.collection-create-form')).not.toBeNull();
+        click('#library-dialog .panel-close');
+        expect(get(selector).getAttribute('aria-expanded')).toBe('false');
+    }
+    click('#reader-menu');
+    click('#choose-verse');
+    expect(drawer.open).toBe(false);
+    expect(App.state.currentView).toBe('verseListView');
+    click('.path .menu-btn');
+    click('.library-actions .back-btn');
+    expect(App.state.currentView).toBe('verseView');
+    expect(drawer.open).toBe(false);
 });
 
 test('reading tools follow selection, stay pinned on request and collapse in focus mode', () => {

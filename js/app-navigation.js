@@ -382,7 +382,7 @@ globalThis.AppNavigation = {
         book.chapters.forEach((chapter, index) => {
             const button = document.createElement('button');
             button.className = 'grid-item';
-            button.textContent = chapter.number;
+            button.textContent = 'C' + chapter.number;
             button.setAttribute('aria-label', `Chapter ${chapter.number}`);
             button.addEventListener('click', () => this.openVerseList(chapter));
             button.dataset.index = index;
@@ -413,7 +413,7 @@ globalThis.AppNavigation = {
         chapter.verses.forEach((verse, index) => {
             const button = document.createElement('button');
             button.className = 'grid-item';
-            button.textContent = verse.number;
+            button.textContent = 'v' + verse.number;
             button.setAttribute('aria-label', `Verse ${verse.number}`);
             button.addEventListener('click', () => this.openVerseView(chapter, verse.number));
             button.dataset.index = index;

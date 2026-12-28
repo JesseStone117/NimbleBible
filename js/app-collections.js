@@ -28,7 +28,7 @@ globalThis.AppCollections = {
             </div>`;
         dialog.querySelector('h2').textContent = title;
         dialog.querySelector('.panel-close').addEventListener('click', () => dialog.close());
-        dialog.querySelector('.collection-back').addEventListener('click', () => this.renderLibrary('collections'));
+        dialog.querySelector('.collection-back').addEventListener('click', () => this.openLibrary('collections'));
         dialog.addEventListener('click', event => {
             if (event.target === dialog) dialog.close();
         });
@@ -36,9 +36,41 @@ globalThis.AppCollections = {
         return dialog;
     },
 
+    createLibraryDrawer() {
+        const dialog = this.collectionDialog('library-dialog', 'NimbleBible');
+        dialog.querySelector('.library-heading').insertAdjacentHTML('afterend', `
+            <nav class="library-nav" aria-label="Main menu">
+                <button data-library-page="collections">${this.collectionIcon('bookmark')}Collections</button>
+                <button data-library-page="settings">${this.collectionIcon('settings')}Settings</button>
+            </nav>`);
+        dialog.querySelector('.library-shell').insertAdjacentHTML('beforeend', `
+            <nav class="library-actions" aria-label="Passage navigation">
+                <button data-home>${this.collectionIcon('home')}Home</button>
+                <button class="back-btn">${this.collectionIcon('arrow-left')}Back</button>
+                <button class="forward-btn">${this.collectionIcon('arrow-right')}Forward</button>
+                <button id="choose-verse" aria-label="Choose verse">${this.collectionIcon('book')}Verse</button>
+                <button id="enter-focus" aria-label="Focus mode">${this.collectionIcon('expand')}Focus</button>
+            </nav>`);
+
+        dialog.querySelectorAll('[data-library-page]').forEach(button => {
+            button.addEventListener('click', () => this.openLibrary(button.dataset.libraryPage));
+        });
+        // Dismiss before navigating so the dialog returns focus to the original view.
+        dialog.querySelector('.library-actions').addEventListener('click', event => {
+            if (event.target.closest('button:enabled')) dialog.close();
+        }, true);
+        dialog.addEventListener('close', () => {
+            if (dialog.open) return;
+            document.querySelectorAll('[aria-controls="library-dialog"]').forEach(button => {
+                button.setAttribute('aria-expanded', 'false');
+            });
+        });
+        return dialog;
+    },
+
     initCollections() {
         this.loadCollections();
-        this.els.libraryDialog = this.collectionDialog('library-dialog', 'Collections');
+        this.els.libraryDialog = this.createLibraryDrawer();
         this.els.saveCollectionDialog = this.collectionDialog('save-collection-dialog', 'Save to collection');
         const status = this.collectionElement('div', 'collection-status');
         status.id = 'collection-status';
@@ -246,11 +278,6 @@ globalThis.AppCollections = {
         return `${first}–${last}`;
     },
 
-    openLibrary(page = 'collections', context = null) {
-        this.renderLibrary(page, context);
-        if (!this.els.libraryDialog.open) this.els.libraryDialog.showModal();
-    },
-
     collectionCreateForm(onCreate, saveRange = null) {
         const form = this.collectionElement('form', 'collection-create-form');
         const label = this.collectionElement('label', '', 'New collection');
@@ -275,22 +302,28 @@ globalThis.AppCollections = {
         return form;
     },
 
-    renderLibrary(page, context = null) {
+    openLibrary(page = 'collections', context = null) {
         const dialog = this.els.libraryDialog;
         const title = dialog.querySelector('h2');
         const content = dialog.querySelector('.library-content');
         const collection = page === 'detail' && this.state.collections.find(item => item.id === context);
-        if (page === 'detail' && !collection) return this.renderLibrary('collections');
+        if (page === 'detail' && !collection) return this.openLibrary('collections');
 
         dialog.querySelector('[data-collection-message]').hidden = true;
         dialog.querySelector('.collection-back').hidden = page !== 'detail' && page !== 'memberships';
-        title.textContent = collection?.name || ({ settings: 'Settings', memberships: 'Saved in' })[page] || 'Collections';
+        title.textContent = collection?.name || (page === 'memberships' ? 'Saved in' : 'NimbleBible');
+        const activePage = page === 'settings' ? 'settings' : 'collections';
+        dialog.querySelectorAll('[data-library-page]').forEach(button => {
+            if (button.dataset.libraryPage === activePage) button.setAttribute('aria-current', 'page');
+            else button.removeAttribute('aria-current');
+        });
         content.replaceChildren();
-        content.scrollTop = 0;
         if (page === 'settings') this.renderReadingSettings(content);
         else if (collection) this.renderCollectionDetail(content, collection);
         else this.renderCollectionList(content, context);
-        if (dialog.open) title.focus();
+        if (!dialog.open) dialog.showModal();
+        else if (!document.activeElement?.matches('[data-library-page]')) title.focus();
+        content.scrollTop = 0;
     },
 
     renderReadingSettings(content) {
@@ -379,13 +412,13 @@ globalThis.AppCollections = {
                 save.addEventListener('click', () => this.openSaveCollection());
                 content.appendChild(save);
             }
-            if (!collections.length) {
-                content.appendChild(this.collectionElement('p', 'collection-muted', 'Keep favorite passages together. Select a verse while reading and choose Save to add it here.'));
+            if (!collections.length && !range) {
+                content.appendChild(this.collectionElement('p', 'collection-muted', 'Select a verse while reading and choose Save to add it to a collection.'));
             }
-            content.appendChild(this.collectionCreateForm(collection => this.renderLibrary('detail', collection.id)));
+            content.appendChild(this.collectionCreateForm(collection => this.openLibrary('detail', collection.id)));
         }
         for (const collection of collections) {
-            content.appendChild(this.collectionRow(collection, () => this.renderLibrary('detail', collection.id)));
+            content.appendChild(this.collectionRow(collection, () => this.openLibrary('detail', collection.id)));
         }
     },
 
@@ -429,12 +462,12 @@ globalThis.AppCollections = {
                 const next = this.state.collections.map(item => item.id === collection.id ? { ...item, passages: remaining } : item);
                 if (!this.commitCollections(next)) return;
 
-                this.renderLibrary('detail', collection.id);
+                this.openLibrary('detail', collection.id);
                 const notice = this.collectionElement('div', 'collection-undo', `Removed ${label}`);
                 const undo = this.collectionElement('button', '', 'Undo');
                 undo.addEventListener('click', () => {
                     const restored = this.state.collections.map(item => item.id === collection.id ? collection : item);
-                    if (this.commitCollections(restored)) this.renderLibrary('detail', collection.id);
+                    if (this.commitCollections(restored)) this.openLibrary('detail', collection.id);
                 });
                 notice.appendChild(undo);
                 content.prepend(notice);
@@ -449,12 +482,12 @@ globalThis.AppCollections = {
                 removeCollection.dataset.confirmed = 'true';
                 removeCollection.textContent = 'Confirm deletion';
                 const cancel = this.collectionElement('button', 'collection-cancel', 'Cancel');
-                cancel.addEventListener('click', () => this.renderLibrary('detail', collection.id));
+                cancel.addEventListener('click', () => this.openLibrary('detail', collection.id));
                 removeCollection.after(cancel);
                 cancel.focus();
                 return;
             }
-            if (this.commitCollections(this.state.collections.filter(item => item.id !== collection.id))) this.renderLibrary('collections');
+            if (this.commitCollections(this.state.collections.filter(item => item.id !== collection.id))) this.openLibrary('collections');
         });
         content.appendChild(removeCollection);
     },

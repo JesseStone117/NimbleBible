@@ -236,7 +236,10 @@ const App = {
         const onClick = (selector, callback) => document.querySelectorAll(selector)
             .forEach(button => button.addEventListener('click', callback));
         onClick('#save-collection-btn', () => this.openSaveCollection());
-        onClick('#collections-btn', () => this.openLibrary());
+        onClick('.menu-btn, #collections-btn', event => {
+            this.openLibrary();
+            event.currentTarget.setAttribute('aria-expanded', 'true');
+        });
         onClick('[data-settings]', () => this.openLibrary('settings'));
         onClick('#theme-btn', () => this.setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
         onClick('[data-home]', () => {
@@ -251,12 +254,13 @@ const App = {
         onClick('#prev-chapter', () => this.changeChapter(-1));
         onClick('#next-chapter', () => this.changeChapter(1));
         onClick('#focus-reader, #enter-focus', () => this.toggleFocusMode());
-        onClick('#reader-menu, #picker-title', event => {
+        onClick('#choose-verse', () => this.openVerseList(this.state.chapter));
+        onClick('#picker-title', event => {
             const toggle = event.currentTarget;
             toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
         });
         document.addEventListener('click', event => {
-            if (!event.target.closest('#reader-menu, #picker-title')) this.closeNavigationTools();
+            if (!event.target.closest('#picker-title')) this.closeNavigationTools();
         });
         onClick('#tab-options-btn', () => this.showAllTabsOptionsMenu());
         onClick('#copy-verse-btn', () => this.copySelectedVerses());
@@ -325,7 +329,7 @@ const App = {
     },
 
     closeNavigationTools() {
-        const toggle = document.querySelector('#reader-menu[aria-expanded="true"], #picker-title[aria-expanded="true"]');
+        const toggle = document.querySelector('#picker-title[aria-expanded="true"]');
         if (!toggle) return false;
         toggle.setAttribute('aria-expanded', 'false');
         return true;

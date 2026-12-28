@@ -167,7 +167,7 @@ dialog[open] { animation: enter .15s ease-out; }
     border: 1px solid var(--line); border-radius: 6px;
 }
 .tools { display: flex; align-items: center; gap: 2px; flex: none; }
-.book-heading, .phone-action, .phone-type, .reader-action, #reader-menu, #reader-search, #picker-title { display: none; }
+.book-heading, .phone-action, .phone-type, #reader-menu, #reader-search, #picker-title { display: none; }
 
 /* Home */
 #home-view { overflow-y: auto; overscroll-behavior: contain; display: block; }
@@ -515,6 +515,7 @@ dialog[open] { animation: enter .15s ease-out; }
     .search-btn { flex: none; width: 44px; padding: 0; margin: 0; order: 1; justify-content: center; background: none; color: var(--ink); border: none; }
     .search-btn :is(span, kbd), #app:not([data-current-view="homeView"]) .masthead { display: none; }
     .tools { margin-left: auto; gap: 0; }
+    .masthead .menu-btn { margin-left: -8px; }
     .phone-action { display: inline-flex; }
     .path {
         width: 100%; border-bottom: 1px solid var(--line); background: var(--surface);
@@ -539,17 +540,10 @@ dialog[open] { animation: enter .15s ease-out; }
     .testament-switch button { min-height: 40px; padding-inline: 12px; font-size: .84rem; }
     .testament-switch span { display: none; }
     .reader-head { margin-block: 0 6px; gap: 10px; }
-    /* The reader keeps one row of controls. Its menu reveals history and settings. */
+    /* A single reader header, with passage actions in the drawer. */
     #app { --head-height: calc(52px + env(safe-area-inset-top)); }
-    #app[data-current-view="verseView"] .path {
-        position: absolute; z-index: 3; top: var(--head-height); left: 50%; transform: translateX(-50%);
-        padding-top: 4px; box-shadow: 0 8px 16px #07132926;
-    }
-    #app[data-current-view="verseView"]:not(:has(#reader-menu[aria-expanded="true"])) .path,
-    #app[data-current-view="verseView"] #mobile-search,
+    #app[data-current-view="verseView"] .path,
     #app:not(.focused) :is(.reader-head .phone-type, #focus-reader) { display: none; }
-    #app[data-current-view="verseView"] .reader-action { display: inline-flex; }
-    #app[data-current-view="verseView"] #breadcrumb button { padding-inline: 5px; }
     #verse-view .reader-head {
         width: 100%; max-width: none; padding: env(safe-area-inset-top) 52px 0;
         min-height: var(--head-height); margin: 0;
@@ -561,7 +555,6 @@ dialog[open] { animation: enter .15s ease-out; }
     }
     #reader-menu, .reader-head .phone-type { left: max(6px, env(safe-area-inset-left)); }
     #reader-search, #focus-reader { right: max(6px, env(safe-area-inset-right)); }
-    #app:not(.focused) #reader-menu[aria-expanded="true"] { color: var(--accent); background: var(--tint); }
     .reader-head .phone-type { display: inline-flex; position: absolute; color: var(--muted); }
     .toolbar-content .type-btn { display: none; }
     .toolbar-content { gap: 12px; }
@@ -671,6 +664,7 @@ dialog[open] { animation: enter .15s ease-out; }
     #chapter-title.long-title { font-size: clamp(.9rem, 4.5vw, 1.05rem); }
     #chapter-title.long-title + .icon { width: 13px; }
     .testament-switch button { padding-inline: 9px; }
+    .tools [data-settings] { display: none; }
     .brand { font-size: 1.19rem; }
     .brand svg { width: 27px; }
     .grid-list { gap: 6px; padding-inline: 2px; }
