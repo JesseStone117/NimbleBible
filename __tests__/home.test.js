@@ -204,10 +204,10 @@ test('an interrupted hold on the verse grid leaves the grid open', () => {
     expect(document.querySelector('.nimble-anchor')).toBeNull();
 });
 
-test('chapter and verse pickers prefix numbers without changing the passage or reader', () => {
+test('only the verse picker prefixes numbers and the reader keeps plain verse numbers', () => {
     App.openChapterList(DataManager.getBook('Psalm'));
     const chapter = get('#chapter-list [aria-label="Chapter 119"]');
-    expect(chapter.textContent).toBe('C119');
+    expect(chapter.textContent).toBe('119');
     chapter.click();
     const verse = get('#verse-list [aria-label="Verse 176"]');
     expect(verse.textContent).toBe('v176');

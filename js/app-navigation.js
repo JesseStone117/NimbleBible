@@ -382,7 +382,7 @@ globalThis.AppNavigation = {
         book.chapters.forEach((chapter, index) => {
             const button = document.createElement('button');
             button.className = 'grid-item';
-            button.textContent = 'C' + chapter.number;
+            button.textContent = chapter.number;
             button.setAttribute('aria-label', `Chapter ${chapter.number}`);
             button.addEventListener('click', () => this.openVerseList(chapter));
             button.dataset.index = index;
