@@ -213,7 +213,6 @@ const App = {
 
             // Toolbar elements
             audioToolbar: document.getElementById('audio-toolbar'),
-            toolbarToggleBtn: document.getElementById('toolbar-toggle-btn'),
             audioPlayBtn: document.getElementById('audio-play-btn'),
             audioRange: document.getElementById('audio-range'),
             audioTime: document.getElementById('audio-time'),
@@ -236,7 +235,7 @@ const App = {
         const onClick = (selector, callback) => document.querySelectorAll(selector)
             .forEach(button => button.addEventListener('click', callback));
         onClick('#save-collection-btn', () => this.openSaveCollection());
-        onClick('.menu-btn, #collections-btn', event => {
+        onClick('.menu-btn', event => {
             this.openLibrary();
             event.currentTarget.setAttribute('aria-expanded', 'true');
         });
@@ -381,37 +380,14 @@ const App = {
         toolbarToggleBtn.setAttribute('aria-label', toolbarToggleBtn.title);
     },
 
-    bindReadingTools() {
-        const { toolbarToggleBtn, audioToolbar } = this.els;
-        const expand = visible => {
-            this.toolsPinned = visible;
-            this.selectionToolsDismissed = !visible;
-            this.updateReadingTools();
-        };
-        let start, swiped;
-        toolbarToggleBtn.addEventListener('click', event => {
-            if (!swiped || !event.detail) expand(audioToolbar.hidden);
-        });
-        toolbarToggleBtn.addEventListener('pointerdown', event => {
-            if (!event.isPrimary || event.button !== 0) return;
-            swiped = false;
-            start = event.clientY;
-            toolbarToggleBtn.setPointerCapture(event.pointerId);
-        });
-        toolbarToggleBtn.addEventListener('pointercancel', () => { start = null; });
-        toolbarToggleBtn.addEventListener('pointerup', event => {
-            if (!event.isPrimary || start == null) return;
-            const dy = event.clientY - start;
-            start = null;
-            if (Math.abs(dy) < 22) return;
-            swiped = true;
-            expand(dy < 0);
-        });
-    },
-
     bindAudioControls() {
-        const { audioPlayBtn, audioRange } = this.els;
-        this.bindReadingTools();
+        const { audioPlayBtn, audioRange, toolbarToggleBtn, audioToolbar, libraryDialog } = this.els;
+        toolbarToggleBtn.addEventListener('click', () => {
+            libraryDialog.close();
+            this.toolsPinned = audioToolbar.hidden;
+            this.selectionToolsDismissed = !this.toolsPinned;
+            this.updateReadingTools();
+        });
         audioPlayBtn.addEventListener('click', () => AudioManager.togglePlayPause());
         audioRange.addEventListener('input', () => {
             AudioManager.seekToVerse(Number(audioRange.value));

@@ -84,6 +84,8 @@
 
 #library-dialog .library-heading { padding-block: 12px 6px; border: 0; }
 #library-dialog .library-content { flex: 1; min-height: 0; }
+#app:not([data-current-view="verseView"]) #toolbar-toggle-btn, .focused #toolbar-toggle-btn { display: none; }
+#toolbar-toggle-btn.playing, #toolbar-toggle-btn[aria-expanded="true"] { background: var(--tint); color: var(--accent); }
 
 .library-nav {
     display: grid;

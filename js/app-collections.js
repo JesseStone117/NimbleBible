@@ -38,6 +38,10 @@ globalThis.AppCollections = {
 
     createLibraryDrawer() {
         const dialog = this.collectionDialog('library-dialog', 'NimbleBible');
+        dialog.querySelector('.panel-close').insertAdjacentHTML('beforebegin', `
+            <button class="collection-icon-button" id="toolbar-toggle-btn" aria-label="Show reading tools" aria-expanded="false" aria-controls="audio-toolbar">
+                ${this.collectionIcon('headphones')}
+            </button>`);
         dialog.querySelector('.library-heading').insertAdjacentHTML('afterend', `
             <nav class="library-nav" aria-label="Main menu">
                 <button data-library-page="collections">${this.collectionIcon('bookmark')}Collections</button>
@@ -71,6 +75,7 @@ globalThis.AppCollections = {
     initCollections() {
         this.loadCollections();
         this.els.libraryDialog = this.createLibraryDrawer();
+        this.els.toolbarToggleBtn = this.els.libraryDialog.querySelector('#toolbar-toggle-btn');
         this.els.saveCollectionDialog = this.collectionDialog('save-collection-dialog', 'Save to collection');
         const status = this.collectionElement('div', 'collection-status');
         status.id = 'collection-status';

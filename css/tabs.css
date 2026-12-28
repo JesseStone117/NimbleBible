@@ -31,12 +31,7 @@
     padding-inline: 5px;
 }
 
-#app:not([data-current-view="verseView"]) #toolbar-toggle-btn { display: none; }
-#toolbar-toggle-btn .toggle-arrow { width: 14px; transform: rotate(180deg); }
-#toolbar-toggle-btn.playing, #toolbar-toggle-btn[aria-expanded="true"] { background: var(--tint); color: var(--accent); }
-#toolbar-toggle-btn[aria-expanded="true"] .toggle-arrow { transform: none; }
-#toolbar-toggle-btn, #nimble-nav-btn { touch-action: none; }
-#nimble-nav-btn { background: var(--blue); color: white; padding-inline: 16px; }
+#nimble-nav-btn { touch-action: none; background: var(--blue); color: white; padding-inline: 16px; }
 #nimble-nav-btn .icon { stroke-width: 2.5; }
 #nimble-nav-btn .progress-border__path { stroke: var(--ink); }
 
@@ -223,7 +218,6 @@
     .main-nav > button, #nimble-nav-btn { padding: 0; gap: 0; }
     .tool-label { display: none; }
     #tab-count { position: absolute; right: 0; top: 1px; font-size: .66rem; padding-inline: 4px; }
-    #toolbar-toggle-btn .toggle-arrow { width: 12px; }
     .tab-item { gap: 4px; padding-inline: 10px; }
     .tabs-bar:not([data-count="1"]) .tab-item span { display: none; }
     .tabs-bar:not([data-count="1"]) .tab-item::before {

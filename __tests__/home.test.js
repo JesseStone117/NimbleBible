@@ -123,9 +123,10 @@ test('recently read resumes the last position in this tab while quick access ope
     expect(get('#verse-content').scrollTop).toBe(0);
 });
 
-test('the tab strip keeps one Nimble button in reach below the collapsible tools', () => {
-    expect(get('.main-nav [data-books]')).toBeNull();
-    expect(get('.main-nav').lastElementChild).toBe(get('#nimble-nav-btn'));
+test('the bottom bar reserves the space between the tab manager and Nimble for passage tabs', () => {
+    expect(Array.from(get('.main-nav').children, el => el.id)).toEqual([
+        'tab-options-btn', 'tabs-container', 'nimble-nav-btn'
+    ]);
     expect(get('#audio-toolbar').nextElementSibling).toBe(get('#tabs-bar'));
     expect(get('#tabs-bar #tab-options-btn')).not.toBeNull();
     expect(get('#new-tab-btn')).toBeNull();
@@ -245,14 +246,17 @@ test('the menu opens the same collections and settings drawer across views', () 
 test('reading tools follow selection, stay pinned on request and collapse in focus mode', () => {
     App.openHomeReference('John 3');
     const tools = get('#audio-toolbar');
-    const toggle = get('#toolbar-toggle-btn');
+    const toggle = get('#library-dialog #toolbar-toggle-btn');
     expect(tools.hidden).toBe(true);
     click('#verse-1 .verse-text');
     expect(tools.hidden).toBe(false);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     click('#verse-1 .verse-text');
     expect(tools.hidden).toBe(true);
+    click('#reader-menu');
     toggle.click();
+    expect(get('#library-dialog').open).toBe(false);
+    expect(tools.hidden).toBe(false);
     click('#verse-2 .verse-text');
     click('#verse-2 .verse-text');
     expect(tools.hidden).toBe(false);
@@ -263,7 +267,9 @@ test('reading tools follow selection, stay pinned on request and collapse in foc
     expect(get('#reader-menu').getAttribute('aria-expanded')).toBe('false');
     click('#focus-reader');
     expect(tools.hidden).toBe(false);
+    click('#reader-menu');
     toggle.click();
+    expect(get('#library-dialog').open).toBe(false);
     expect(tools.hidden).toBe(true);
 });
 

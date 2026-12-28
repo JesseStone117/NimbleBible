@@ -49,7 +49,6 @@ function buildMinimalDOM() {
             <div id="search-results" class="search-results"></div>
         </div>
         <div id="audio-toolbar" class="audio-toolbar minimized">
-            <button id="toolbar-toggle-btn"><span class="toggle-arrow">^</span></button>
             <div class="toolbar-content">
                 <button id="copy-verse-btn" class="toolbar-btn copy-btn disabled"></button>
                 <button id="save-collection-btn" class="toolbar-btn save-collection-btn" disabled></button>
