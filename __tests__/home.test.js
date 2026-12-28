@@ -193,6 +193,36 @@ test('moving between Testaments transfers the hover and cancelling clears both c
     }
 });
 
+test('pinching the reader neither zooms nor selects a verse, and a fresh tap still works', () => {
+    App.openHomeReference('John 3');
+    const verse = get('#verse-1 .verse-text');
+    const touch = (type, count) => {
+        const touches = Array.from({ length: count }, (_, clientX) => ({ clientX, clientY: 0 }));
+        const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches });
+        verse.dispatchEvent(event);
+        return event.defaultPrevented;
+    };
+    expect(get('meta[name="viewport"]').content).toContain('maximum-scale=1');
+    touch('touchstart', 1);
+    expect(touch('touchmove', 1)).toBe(false);
+    touch('touchstart', 2);
+    expect(touch('touchmove', 2)).toBe(true);
+    touch('touchend', 1);
+    touch('touchend', 0);
+    expect(App.hasVerseSelection()).toBe(false);
+    touch('touchstart', 1);
+    touch('touchend', 0);
+    expect(App.state.verseSelection.singleSelected).toBe(1);
+    App.clearVerseSelection();
+});
+
+test('trackpad pinch and WebKit zoom gestures are cancelled without blocking normal wheel scrolling', () => {
+    const options = { cancelable: true, bubbles: true };
+    expect(document.dispatchEvent(new WheelEvent('wheel', options))).toBe(true);
+    expect(document.dispatchEvent(new WheelEvent('wheel', { ...options, ctrlKey: true }))).toBe(false);
+    expect(document.dispatchEvent(new Event('gesturestart', options))).toBe(false);
+});
+
 test('an interrupted hold on the verse grid leaves the grid open', () => {
     click('#btn-ot');
     click('#book-list button');

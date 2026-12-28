@@ -2,6 +2,87 @@ function tabIcon(name) {
     return `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 }
 
+// Only the strip scrolls during a drag. Keep the captured button mounted until release.
+function startTabDrag(bar, button) {
+    const strip = button.parentElement;
+    const tabs = Array.from(strip.children);
+    const origin = tabs.indexOf(button);
+    const percent = index => (tabs.length === 1 ? 50 : 100 * index / (tabs.length - 1)) + '%';
+    const hint = document.createElement('div');
+    hint.className = 'tab-drag-hint';
+    hint.setAttribute('role', 'status');
+    hint.innerHTML = `
+        <strong></strong><span class="tab-drag-position"></span>
+        <span class="tab-drag-destination"></span>
+        <span class="tab-drag-track" aria-hidden="true"></span>`;
+    hint.querySelector('strong').textContent = button.getAttribute('aria-label');
+    const position = hint.querySelector('.tab-drag-position');
+    const destination = hint.querySelector('.tab-drag-destination');
+    hint.style.setProperty('--from', percent(origin));
+    bar.appendChild(hint);
+    button.classList.add('dragging');
+
+    let target, x, y, frame, lastTime;
+    const showTarget = index => {
+        const next = index === origin ? null : tabs[index];
+        if (next === target) return;
+        target?.classList.remove('tab-drop-target');
+        target = next;
+        target?.classList.add('tab-drop-target');
+        const start = origin + 1;
+        position.textContent = (target ? start + ' → ' + (index + 1) : start) + ' of ' + tabs.length;
+        destination.textContent = target
+            ? (index < origin ? 'Before ' : 'After ') + target.getAttribute('aria-label')
+            : x == null ? 'Release to edit' : 'Release to cancel';
+        hint.style.setProperty('--to', percent(index));
+    };
+    showTarget(origin);
+
+    const update = time => {
+        const { left, right, top, bottom, width } = strip.getBoundingClientRect();
+        // Tolerate a thumb drifting just above the strip or onto an end button.
+        const inRow = y >= top - 24 && y <= bottom + 24;
+        const edge = Math.min(56, width / 5);
+        const point = Math.max(left, Math.min(right, x));
+        const depth = !inRow || !edge ? 0
+            : (Math.max(0, point - right + edge) - Math.max(0, left + edge - point)) / edge;
+
+        // A stationary finger can point at a new tab on every animation frame.
+        if (time != null) {
+            frame = null;
+            const seconds = Math.max(0, Math.min(0.04, (time - lastTime) / 1000));
+            strip.scrollLeft += Math.sign(depth) * (70 + 390 * depth ** 2) * seconds;
+        }
+        const limit = strip.scrollWidth - strip.clientWidth;
+        const canScroll = depth < 0 ? strip.scrollLeft > 0 : depth > 0 && strip.scrollLeft < limit - 0.5;
+        if (canScroll && frame == null) {
+            lastTime = time ?? performance.now();
+            frame = requestAnimationFrame(update);
+        }
+
+        // Include gaps and end padding instead of losing the drop between buttons.
+        const index = tabs.findIndex(item => item.getBoundingClientRect().right > point);
+        showTarget(inRow ? (index < 0 ? tabs.length - 1 : index) : origin);
+    };
+
+    return {
+        move(clientX, clientY) {
+            if (x == null) target = undefined;
+            x = clientX;
+            y = clientY;
+            update();
+        },
+        get target() { return target; },
+        get moved() { return x != null; },
+        stop() {
+            if (frame != null) cancelAnimationFrame(frame);
+            target?.classList.remove('tab-drop-target');
+            button.classList.remove('dragging');
+            hint.remove();
+        }
+    };
+}
+
 function openTabDialog(title, content) {
     const dialog = document.createElement('dialog');
     dialog.className = 'tab-options-overlay';
@@ -496,7 +577,7 @@ globalThis.AppTabs = {
         return button;
     },
 
-    renderTabs() {
+    renderTabs(revealTab) {
         const container = this.els.tabsContainer;
         if (!container) return;
         this.dedupeHomeTabs();
@@ -528,7 +609,8 @@ globalThis.AppTabs = {
         this.ensureTabNavigation();
         this.updateNavigationButtons();
         this.updateTabsBarVisibility();
-        container.querySelector('.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        const reveal = this.tabButtons.get(revealTab) || container.querySelector('.active');
+        reveal?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     },
 
     reorderTab(sourceTabId, targetTabId) {
@@ -538,62 +620,67 @@ globalThis.AppTabs = {
 
         const [tab] = this.state.tabs.splice(sourceIndex, 1);
         this.state.tabs.splice(targetIndex, 0, tab);
-        this.renderTabs();
+        this.renderTabs(tab);
         this.saveStateToLocalStorage();
         return true;
     },
 
     bindTabLongPress(button, tab) {
-        // Delay the reorder until release so the original pointer target stays mounted.
         let press;
         const cancel = () => {
             if (!press) return;
             clearTimeout(press.timer);
-            press.target?.classList.remove('tab-drop-target');
-            button.classList.remove('dragging');
+            press.drag?.stop();
+            window.removeEventListener('blur', cancel);
+            window.removeEventListener('pointerdown', otherPointer);
             press = null;
+        };
+        const otherPointer = event => {
+            if (event.pointerId !== press.pointerId) cancel();
         };
         button.addEventListener('pointerdown', event => {
             if (!event.isPrimary || event.button !== 0) return;
             delete button.dataset.suppressClick;
             button.setPointerCapture(event.pointerId);
-            press = { x: event.clientX, y: event.clientY };
+            press = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+            window.addEventListener('blur', cancel);
+            window.addEventListener('pointerdown', otherPointer);
             press.timer = setTimeout(() => {
-                press.dragging = true;
-                button.classList.add('dragging');
+                press.drag = startTabDrag(this.els.tabsBar, button);
                 button.dataset.suppressClick = 'true';
                 navigator.vibrate?.(20);
             }, 500);
         });
         button.addEventListener('pointermove', event => {
-            if (!press || !event.isPrimary) return;
+            if (!press || press.pointerId !== event.pointerId) return;
             const { clientX: x, clientY: y } = event;
-            if (!press.dragging) {
-                if (Math.hypot(x - press.x, y - press.y) > 10) {
+            const distance = Math.hypot(x - press.x, y - press.y);
+            if (!press.drag) {
+                if (distance > 10) {
                     button.dataset.suppressClick = 'true';
                     cancel();
                 }
                 return;
             }
-            const target = document.elementFromPoint(x, y)?.closest('.tab-item');
-            if (target === press.target) return;
-            press.target?.classList.remove('tab-drop-target');
-            press.target = target === button ? null : target;
-            press.target?.classList.add('tab-drop-target');
+            if (press.drag.moved || distance >= 5) press.drag.move(x, y);
         });
         button.addEventListener('touchmove', event => {
-            if (press?.dragging && event.cancelable) event.preventDefault();
+            if (press?.drag && event.cancelable) event.preventDefault();
+        }, { passive: false });
+        // A touch release can otherwise click through to the editor opened on pointerup.
+        button.addEventListener('touchend', event => {
+            if (button.dataset.suppressClick && event.cancelable) event.preventDefault();
         }, { passive: false });
         button.addEventListener('contextmenu', event => event.preventDefault());
         button.addEventListener('pointercancel', cancel);
         button.addEventListener('lostpointercapture', cancel);
         button.addEventListener('pointerup', event => {
-            if (!press || !event.isPrimary) return;
-            const { target, dragging } = press;
+            if (!press || press.pointerId !== event.pointerId) return;
+            const { drag } = press;
             cancel();
-            if (!dragging) return;
-            if (target) this.reorderTab(tab.id, Number(target.dataset.tabId));
-            else this.showTabOptionsMenu(tab);
+            if (!drag) return;
+            if (drag.target) this.reorderTab(tab.id, Number(drag.target.dataset.tabId));
+            else if (!drag.moved) this.showTabOptionsMenu(tab);
         });
     },
 

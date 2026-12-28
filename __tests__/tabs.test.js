@@ -82,6 +82,97 @@ test('invalid references leave the entire batch editable, then open once correct
     expect(query('dialog')).toBeNull();
 });
 
+describe('long-press tab dragging', () => {
+    let strip, button;
+    const pointer = (type, clientX) => {
+        const event = new MouseEvent(type, { clientX, clientY: 22, bubbles: true });
+        button.dispatchEvent(Object.assign(event, { pointerId: 1, isPrimary: true }));
+    };
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        strip = app.els.tabsContainer;
+        button = query('.tab-item.active');
+        button.setPointerCapture = jest.fn();
+        // Three 100px tabs in a 160px strip, centered on the middle one.
+        strip.getBoundingClientRect = () => ({ left: 40, right: 200, top: 0, bottom: 44, width: 160 });
+        let offset = 70;
+        Object.defineProperties(strip, {
+            clientWidth: { value: 160 },
+            scrollWidth: { value: 300 },
+            scrollLeft: {
+                get: () => offset,
+                set: value => { offset = Math.max(0, Math.min(140, value)); }
+            }
+        });
+        Array.from(strip.children).forEach((item, i) => {
+            item.getBoundingClientRect = () => ({ right: 40 + (i + 1) * 100 - offset });
+        });
+        pointer('pointerdown', 120);
+    });
+
+    afterEach(() => {
+        pointer('pointercancel', 120);
+        jest.useRealTimers();
+    });
+
+    test('scrolls past tabs while held, reverses, and commits exactly the previewed order on release', () => {
+        jest.advanceTimersByTime(500);
+        const hint = query('.tab-drag-hint');
+        expect(hint.textContent).toContain('2 of 3');
+        pointer('pointermove', 169);
+        expect(query('.tab-drop-target')).toBeNull();
+        jest.advanceTimersByTime(400);
+        expect(strip.scrollLeft).toBeGreaterThan(70);
+        expect(hint.textContent).toContain('2 → 3 of 3');
+        expect(hint.textContent).toContain('After John 1:2');
+        pointer('pointermove', 120);
+        const paused = strip.scrollLeft;
+        jest.advanceTimersByTime(200);
+        expect(strip.scrollLeft).toBe(paused);
+        pointer('pointermove', 41);
+        jest.advanceTimersByTime(500);
+        expect(strip.scrollLeft).toBe(0);
+        expect(hint.textContent).toContain('2 → 1 of 3');
+        expect(hint.textContent).toContain('Before Home');
+        expect(app.state.tabs.map(tab => tab.id)).toEqual([1, 2, 3]);
+        pointer('pointerup', 41);
+        expect(app.state.tabs.map(tab => tab.id)).toEqual([2, 1, 3]);
+        expect(app.state.activeTabId).toBe(2);
+        expect(query('.tab-drag-hint, .tab-drop-target, .dragging')).toBeNull();
+    });
+
+    test('cancelling stops the animation and leaves the order unchanged', () => {
+        jest.advanceTimersByTime(500);
+        pointer('pointermove', 199);
+        jest.advanceTimersByTime(48);
+        pointer('pointercancel', 199);
+        const stopped = strip.scrollLeft;
+        jest.advanceTimersByTime(500);
+        expect(stopped).toBeGreaterThan(70);
+        expect(strip.scrollLeft).toBe(stopped);
+        expect(app.state.tabs.map(tab => tab.id)).toEqual([1, 2, 3]);
+        expect(query('.tab-drag-hint, .tab-drop-target, .dragging')).toBeNull();
+    });
+
+    test('releasing a stationary hold opens the editor without clicking through to its actions', () => {
+        jest.advanceTimersByTime(500);
+        pointer('pointerup', 120);
+        const release = new Event('touchend', { bubbles: true, cancelable: true });
+        button.dispatchEvent(release);
+        expect(release.defaultPrevented).toBe(true);
+        expect(query('#edit-tab-passage').value).toBe('Psalm 1:1–2');
+        expect(query('.tab-drag-hint')).toBeNull();
+    });
+
+    test('a quick swipe never enters drag mode', () => {
+        pointer('pointermove', 80);
+        jest.advanceTimersByTime(600);
+        expect(query('.tab-drag-hint, .dragging')).toBeNull();
+        expect(strip.scrollLeft).toBe(70);
+    });
+});
+
 test('keyboard reordering preserves each tab button, focus, and passage', () => {
     const button = query('.tab-item.active');
     button.focus();

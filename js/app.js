@@ -232,6 +232,14 @@ const App = {
     },
 
     bindEvents() {
+        // WebKit gestures and trackpad pinches can bypass mobile viewport limits.
+        for (const type of ['gesturestart', 'gesturechange']) {
+            document.addEventListener(type, event => event.preventDefault(), { passive: false });
+        }
+        document.addEventListener('wheel', event => {
+            if (event.ctrlKey) event.preventDefault();
+        }, { passive: false });
+
         const onClick = (selector, callback) => document.querySelectorAll(selector)
             .forEach(button => button.addEventListener('click', callback));
         onClick('#save-collection-btn', () => this.openSaveCollection());
@@ -308,8 +316,18 @@ const App = {
         nimble.addEventListener('click', () => this.startReadingTab());
         this.bindNimbleTrigger(nimble, { fromNewTab: true });
 
+        // Ignore both fingers of a pinch until a fresh single touch starts.
+        document.addEventListener('touchstart', event => {
+            this.multiTouch = event.touches.length > 1;
+            if (this.multiTouch && this.state.nimble.active) this.endNimbleMode(true);
+        }, { capture: true, passive: true });
+
         // Finish a long-press gesture even if its starting button is no longer visible.
         document.addEventListener('touchmove', event => {
+            if (event.touches.length > 1) {
+                if (event.cancelable) event.preventDefault();
+                return;
+            }
             if (this.state.nimble.active) this.handleNimbleMove(event);
         }, { passive: false });
         document.addEventListener('mousemove', event => {
@@ -453,7 +471,7 @@ const App = {
                 progressCleanup = this.showProgress(element, 400);
             }, 100);
             pressTimer = setTimeout(() => {
-                if (!hasMoved) {
+                if (!hasMoved && !(e.touches && this.multiTouch)) {
                     hasTriggered = true;
                     this.startNimbleMode(context);
                 }

@@ -52,7 +52,7 @@ globalThis.AppVerseSelection = {
             }
 
             pressTimer = setTimeout(() => {
-                if (hasMoved) return;
+                if (hasMoved || (e.touches && this.multiTouch)) return;
 
                 const anchorVerse = this.handleVerseLongPress(verseEl);
                 if (anchorVerse !== null) {
@@ -66,6 +66,7 @@ globalThis.AppVerseSelection = {
         };
 
         const handleMove = (e) => {
+            if (e.touches && this.multiTouch) return handleCancel();
             const point = getPoint(e);
             if (!point) return;
 
@@ -98,6 +99,7 @@ globalThis.AppVerseSelection = {
         };
 
         const handleEnd = (e) => {
+            if (e.touches && this.multiTouch) return handleCancel();
             clearTimeout(pressTimer);
 
             if (isRangeDragActive) {
