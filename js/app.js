@@ -213,6 +213,7 @@ const App = {
 
             // Toolbar elements
             audioToolbar: document.getElementById('audio-toolbar'),
+            toolbarToggleBtn: document.getElementById('toolbar-toggle-btn'),
             audioPlayBtn: document.getElementById('audio-play-btn'),
             audioRange: document.getElementById('audio-range'),
             audioTime: document.getElementById('audio-time'),
@@ -249,13 +250,29 @@ const App = {
         onClick('#choose-chapter', () => this.openChapterList(this.state.book));
         onClick('#prev-chapter', () => this.changeChapter(-1));
         onClick('#next-chapter', () => this.changeChapter(1));
-        onClick('#focus-reader', () => this.toggleFocusMode());
+        onClick('#focus-reader, #enter-focus', () => this.toggleFocusMode());
+        onClick('#reader-menu, #picker-title', event => {
+            const toggle = event.currentTarget;
+            toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+        });
+        document.addEventListener('click', event => {
+            if (!event.target.closest('#reader-menu, #picker-title')) this.closeNavigationTools();
+        });
         onClick('#tab-options-btn', () => this.showAllTabsOptionsMenu());
         onClick('#copy-verse-btn', () => this.copySelectedVerses());
         onClick('.back-btn', () => this.goBack());
         onClick('.forward-btn', () => this.goForward());
-        onClick('.search-btn, #mobile-search', () => this.openSearch());
+        onClick('.search-btn, #mobile-search, #reader-search', () => this.openSearch());
 
+        // Update the in-memory entry during scrolling, leaving storage writes to navigation and pagehide.
+        this.els.verseContent.addEventListener('scroll', () => {
+            if (this.state.currentView === 'verseView') this.captureNavigationScroll();
+        });
+        window.addEventListener('resize', () => {
+            if (this.state.currentView !== 'verseView') return;
+            const tab = this.ensureTabNavigation();
+            this.restoreReadingAnchor(tab?.navigationHistory[tab.navigationIndex]?.anchor);
+        });
         // Preserve the reading position even when no navigation happens before closing.
         window.addEventListener('pagehide', () => this.saveCurrentTabState());
         document.addEventListener('visibilitychange', () => {
@@ -264,6 +281,7 @@ const App = {
         document.addEventListener('keydown', event => {
             if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]') ||
                 event.target.closest?.('input, select, textarea, [contenteditable]')) return;
+            if (event.key === 'Escape' && this.closeNavigationTools()) return;
             if (event.key === '/' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')) {
                 event.preventDefault();
                 this.openSearch();
@@ -283,10 +301,9 @@ const App = {
             button.addEventListener('click', () => this.openBookList(testament));
             this.bindNimbleTrigger(button, { testament });
         }
-        document.querySelectorAll('#new-tab-btn, #nimble-nav-btn').forEach(button => {
-            button.addEventListener('click', () => this.startReadingTab());
-            this.bindNimbleTrigger(button, { fromNewTab: true }, { skipProgress: button.id !== 'nimble-nav-btn' });
-        });
+        const nimble = document.getElementById('nimble-nav-btn');
+        nimble.addEventListener('click', () => this.startReadingTab());
+        this.bindNimbleTrigger(nimble, { fromNewTab: true });
 
         // Finish a long-press gesture even if its starting button is no longer visible.
         document.addEventListener('touchmove', event => {
@@ -307,11 +324,21 @@ const App = {
         this.bindAudioControls();
     },
 
+    closeNavigationTools() {
+        const toggle = document.querySelector('#reader-menu[aria-expanded="true"], #picker-title[aria-expanded="true"]');
+        if (!toggle) return false;
+        toggle.setAttribute('aria-expanded', 'false');
+        return true;
+    },
+
     toggleFocusMode() {
+        this.closeNavigationTools();
         const focused = this.els.app.classList.toggle('focused');
+        this.updateReadingTools();
         const toggle = document.getElementById('focus-reader');
         toggle.title = focused ? 'Exit focus mode (Esc)' : 'Focus mode (F)';
         toggle.setAttribute('aria-pressed', String(focused));
+        toggle.setAttribute('aria-label', focused ? 'Exit focus mode' : 'Focus mode');
         toggle.querySelector('use').setAttribute('href', focused ? '#i-collapse' : '#i-expand');
     },
 
@@ -325,13 +352,62 @@ const App = {
         if (!this.els.copyVerseBtn) return;
 
         const enabled = this.hasVerseSelection() || this.els.saveCollectionBtn?.disabled === false;
-        this.els.audioToolbar?.classList.toggle('selecting', this.hasVerseSelection());
+        this.updateReadingTools();
         this.els.copyVerseBtn.disabled = !enabled;
         this.els.copyVerseBtn.classList.toggle('disabled', !enabled);
     },
 
+    updateReadingTools() {
+        const { app, audioToolbar, toolbarToggleBtn } = this.els;
+        if (!audioToolbar || !toolbarToggleBtn) return;
+        const selection = this.hasVerseSelection();
+        // A fresh selection opens its actions. A manual collapse lasts until deselection.
+        if (!selection) this.selectionToolsDismissed = false;
+        const focused = app.classList.contains('focused');
+        const expanded = focused ? selection || audioToolbar.classList.contains('listening')
+            : this.toolsPinned || (selection && !this.selectionToolsDismissed);
+        const opening = audioToolbar.hidden && expanded;
+        audioToolbar.hidden = !expanded;
+        const selectedId = this.state.verseSelection.singleSelectedId;
+        if (opening && selectedId) {
+            document.getElementById(selectedId)?.scrollIntoView?.({ block: 'nearest' });
+        }
+        toolbarToggleBtn.setAttribute('aria-expanded', String(expanded));
+        toolbarToggleBtn.title = expanded ? 'Hide reading tools' : 'Show reading tools · Listen, save or copy';
+        toolbarToggleBtn.setAttribute('aria-label', toolbarToggleBtn.title);
+    },
+
+    bindReadingTools() {
+        const { toolbarToggleBtn, audioToolbar } = this.els;
+        const expand = visible => {
+            this.toolsPinned = visible;
+            this.selectionToolsDismissed = !visible;
+            this.updateReadingTools();
+        };
+        let start, swiped;
+        toolbarToggleBtn.addEventListener('click', event => {
+            if (!swiped || !event.detail) expand(audioToolbar.hidden);
+        });
+        toolbarToggleBtn.addEventListener('pointerdown', event => {
+            if (!event.isPrimary || event.button !== 0) return;
+            swiped = false;
+            start = event.clientY;
+            toolbarToggleBtn.setPointerCapture(event.pointerId);
+        });
+        toolbarToggleBtn.addEventListener('pointercancel', () => { start = null; });
+        toolbarToggleBtn.addEventListener('pointerup', event => {
+            if (!event.isPrimary || start == null) return;
+            const dy = event.clientY - start;
+            start = null;
+            if (Math.abs(dy) < 22) return;
+            swiped = true;
+            expand(dy < 0);
+        });
+    },
+
     bindAudioControls() {
         const { audioPlayBtn, audioRange } = this.els;
+        this.bindReadingTools();
         audioPlayBtn.addEventListener('click', () => AudioManager.togglePlayPause());
         audioRange.addEventListener('input', () => {
             AudioManager.seekToVerse(Number(audioRange.value));
@@ -350,6 +426,8 @@ const App = {
         AudioManager.onProgressUpdate = () => this.updateAudioUI();
         AudioManager.onPlayStateChange = (playing, paused) => {
             this.els.audioToolbar.classList.toggle('listening', playing || paused);
+            this.els.toolbarToggleBtn.classList.toggle('playing', playing);
+            this.updateReadingTools();
             audioPlayBtn.classList.toggle('playing', playing);
             audioPlayBtn.title = playing ? 'Pause' : paused ? 'Resume' : 'Listen to chapter';
             audioPlayBtn.setAttribute('aria-label', audioPlayBtn.title);
@@ -376,7 +454,7 @@ const App = {
         AudioManager.stop();
     },
 
-    bindNimbleTrigger(element, context, options = {}) {
+    bindNimbleTrigger(element, context) {
         let pressTimer, progressCleanup, progressDelayTimer;
         let hasMoved = false, hasTriggered = false;
         let startX = 0, startY = 0;
@@ -390,13 +468,10 @@ const App = {
                 startY = e.touches[0].clientY;
             }
 
-            // Skip progress indicator if specified (e.g., for new tab button)
-            // Add 100ms delay before showing progress so single taps don't flash it
-            if (!options.skipProgress) {
-                progressDelayTimer = setTimeout(() => {
-                    progressCleanup = this.showProgress(element, 400);
-                }, 100);
-            }
+            // Delay the indicator so a quick tap never flashes it.
+            progressDelayTimer = setTimeout(() => {
+                progressCleanup = this.showProgress(element, 400);
+            }, 100);
             pressTimer = setTimeout(() => {
                 if (!hasMoved) {
                     hasTriggered = true;

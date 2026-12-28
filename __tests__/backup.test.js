@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const get = selector => document.querySelector(selector);
-const settings = { textSize: 'large', textFont: 'sans', showMarkers: false };
+const settings = { textSize: 'large', textFont: 'sans', showMarkers: false, omitVerseNumbers: false };
 let exported;
 
 beforeAll(async () => {
@@ -70,7 +70,17 @@ test('a JSON round trip restores the library, preferences, history and open pass
     expect(get('#chapter-title').textContent).toBe('Psalm 23');
 });
 
+test('backups from before the copy setting omit inline verse numbers by default', () => {
+    const backup = JSON.parse(exported);
+    delete backup.settings.omitVerseNumbers;
+    App.restoreBackup(backup);
+    App.openLibrary('settings');
+    expect(get('[name="omitVerseNumbers"]').checked).toBe(true);
+    App.els.libraryDialog.close();
+});
+
 test.each([
+    ['invalid copy preference', data => { data.settings.omitVerseNumbers = 'off'; }],
     ['unknown version', data => { data.version = 99; }],
     ['invalid theme', data => { data.theme = 'unknown'; }],
     ['duplicate tab ID', data => { data.reading.tabs[1].id = data.reading.tabs[0].id; }],

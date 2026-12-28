@@ -46,6 +46,7 @@ globalThis.AppBackup = {
         const { settings, collections, shortcuts, recent, reading } = data;
         check(['light', 'dark'].includes(data.theme));
         check(typeof settings?.showMarkers === 'boolean' &&
+            (settings.omitVerseNumbers === undefined || typeof settings.omitVerseNumbers === 'boolean') &&
             ['small', 'standard', 'large'].includes(settings.textSize) &&
             [undefined, 'serif', 'sans'].includes(settings.textFont));
 

@@ -9,6 +9,7 @@ globalThis.AppNimble = {
         if (context.fromNewTab) {
             this.createNewTab();
             // The finger stays down, so both testament targets must be reachable without scrolling.
+            this.els.homeView.scrollTop = 0;
             this.els.btnOT.scrollIntoView?.({ block: 'nearest' });
             if (navigator.vibrate) navigator.vibrate(50);
             return;
@@ -385,7 +386,6 @@ globalThis.AppNimble = {
     },
 
     startHoverTimer(itemEl) {
-        // Progress indicator starts after 200ms delay
         const progressDelayTimer = setTimeout(() => {
             this.state.nimble.progressCleanup = this.showProgress(itemEl, 400);
         }, 150);
@@ -393,13 +393,13 @@ globalThis.AppNimble = {
         // Store progress delay timer for cleanup
         this.state.nimble.progressDelayTimer = progressDelayTimer;
 
-        // Total hover time is still 1000ms
         this.state.nimble.timer = setTimeout(() => {
             this.handleHoverComplete(itemEl);
         }, 600);
     },
 
     cancelHover() {
+        this.state.nimble.currentItem?.classList.remove('active');
         if (this.state.nimble.timer) {
             clearTimeout(this.state.nimble.timer);
             this.state.nimble.timer = null;
@@ -491,6 +491,7 @@ globalThis.AppNimble = {
 
     endNimbleMode(cancelled = false) {
         const wasActive = this.state.nimble.active;
+        const hovered = this.state.nimble.currentItem;
         const verseAnchor = this.state.nimble.verseAnchor;
         const verseDragEnd = this.state.nimble.verseDragEnd;
         const rangeStartRef = this.state.nimble.rangeStartRef;
@@ -554,9 +555,10 @@ globalThis.AppNimble = {
             return;
         }
 
-        // If on verse list view with no anchor, auto-open chapter at verse 1
+        // Releasing on a verse chooses it immediately. Dwelling first starts a range.
         if (this.state.currentView === 'verseListView' && this.state.chapter) {
-            this.openVerseView(this.state.chapter, 1);
+            const verse = hovered?.dataset.type === 'verse' ? hovered.data.number : 1;
+            this.openVerseView(this.state.chapter, verse);
         }
     },
 

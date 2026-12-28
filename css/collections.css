@@ -248,9 +248,10 @@
     border-radius: 10px;
     color: var(--ink);
     background: var(--paper);
-    font: 400 calc(var(--reading-font-size) * 1.18)/1.7 var(--reading-font-family);
+    font: 400 calc(var(--reading-font-size) * 1.12)/1.6 var(--reading-font-family);
 }
 
+#copy-note { margin-top: -16px; }
 .reading-settings .collection-muted, .backup-settings p { font-size: .85rem; }
 
 .backup-settings {
@@ -324,7 +325,7 @@
 }
 
 @media (max-width: 680px) {
-    .reading-sample { font-size: calc(var(--reading-font-size) * 1.05); }
+    .reading-sample { font-size: var(--reading-font-size); }
 }
 
 @media (max-width: 560px) {

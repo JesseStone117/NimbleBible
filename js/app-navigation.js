@@ -3,8 +3,7 @@ globalThis.AppNavigation = {
         const rect = target.getBoundingClientRect();
         const width = rect.width;
         const height = rect.height;
-        // Match CSS border-radius: big-btn uses 20px, grid-item uses 10px
-        const borderRadius = target.classList.contains('big-btn') ? 20 : 10;
+        const borderRadius = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 10;
         const stroke = 4;
         const halfStroke = stroke / 2; // Half stroke width to center stroke on edge
 
@@ -69,8 +68,12 @@ globalThis.AppNavigation = {
         this.state.currentView = viewId;
 
         this.els.app.setAttribute('data-current-view', viewId);
+        this.closeNavigationTools();
         this.renderPath();
-        if (viewId === 'homeView') this.renderRecent?.();
+        if (viewId === 'homeView') {
+            this.renderRecent?.();
+            if (!skipHistory) this.els.homeView.scrollTop = 0;
+        }
         const grid = this.els[viewId].querySelector('.grid-list');
         if (grid) grid.scrollTop = 0;
         if (!this.state.nimble.active && document.activeElement?.closest('.view.hidden')) {
@@ -118,6 +121,12 @@ globalThis.AppNavigation = {
             this.rememberChapter();
         }
         const title = this.els[currentView].querySelector('h1, #chapter-title')?.textContent;
+        const picker = document.getElementById('picker-title');
+        if (picker && ['bookView', 'chapterView', 'verseListView'].includes(currentView)) {
+            picker.querySelector('span').textContent = title;
+            const action = bookView ? 'Filter books' : chapter ? 'Read chapter' : 'Start reading';
+            picker.setAttribute('aria-label', title + ' · ' + action);
+        }
         document.title = currentView === 'homeView' ? 'NimbleBible' : title + ' · NimbleBible';
     },
 
@@ -171,13 +180,44 @@ globalThis.AppNavigation = {
         return tab;
     },
 
+    // Anchor to the middle of the visible passage. Line wrapping and even the
+    // space available for verse numbers change when the phone enters split view.
+    readingAnchor(container) {
+        if (!container.clientHeight || container.scrollTop <= 0) return null;
+        const center = container.scrollTop + container.clientHeight / 2;
+        const rows = container.children;
+        let low = 0, high = rows.length;
+        while (low < high) {
+            const mid = Math.floor((low + high) / 2);
+            if (rows[mid].offsetTop + rows[mid].offsetHeight <= center) low = mid + 1;
+            else high = mid;
+        }
+        const row = rows[low];
+        const verse = row?.id ? row : row?.nextElementSibling;
+        if (!verse?.offsetHeight) return null;
+        return { id: verse.id, fraction: Math.max(0, (center - verse.offsetTop) / verse.offsetHeight) };
+    },
+
+    restoreReadingAnchor(anchor) {
+        if (!anchor || typeof anchor.id !== 'string' || !Number.isFinite(anchor.fraction) ||
+            anchor.fraction < 0 || anchor.fraction > 1) return false;
+        const container = this.els.verseContent;
+        const verse = document.getElementById(anchor.id);
+        if (verse?.parentElement !== container || !verse.offsetHeight) return false;
+        container.scrollTop = verse.offsetTop + verse.offsetHeight * anchor.fraction - container.clientHeight / 2;
+        return true;
+    },
+
     captureNavigationScroll() {
         if (this.restoringNavigation) return;
         const tab = this.state.tabs.find(item => item.id === this.state.activeTabId);
         const entry = tab?.navigationHistory?.[tab.navigationIndex];
         if (entry?.view !== this.state.currentView) return;
         const container = entry.view === 'homeView' ? this.els.homeView : this.els[entry.view]?.querySelector('.grid-list, #verse-content');
-        if (container) entry.scrollPosition = container.scrollTop;
+        if (container) {
+            entry.scrollPosition = container.scrollTop;
+            if (entry.view === 'verseView') entry.anchor = this.readingAnchor(container);
+        }
     },
 
     recordTabNavigation() {
@@ -230,7 +270,9 @@ globalThis.AppNavigation = {
             else if (entry.view === 'bookView' && entry.testament) this.openBookList(entry.testament, true);
             else this.switchView('homeView', true);
             const container = entry.view === 'homeView' ? this.els.homeView : this.els[entry.view]?.querySelector('.grid-list, #verse-content');
-            if (container) container.scrollTop = entry.scrollPosition || 0;
+            if (container && (entry.view !== 'verseView' || !this.restoreReadingAnchor(entry.anchor))) {
+                container.scrollTop = entry.scrollPosition || 0;
+            }
             this.saveCurrentTabState();
             this.renderTabs();
             history.replaceState({ view: entry.view, tabId: tab.id, navigationIndex: tab.navigationIndex }, '', '');
@@ -292,6 +334,8 @@ globalThis.AppNavigation = {
         this.state.chapter = null;
         this.state.targetVerseNum = null;
         this.els.testamentTitle.textContent = testament;
+        const heading = document.querySelector('.book-heading');
+        if (heading) heading.textContent = testament;
 
         const books = testament === 'All books' ? DataManager.books : DataManager.getTestamentBooks(testament);
         document.querySelectorAll('[data-filter]').forEach(button => {

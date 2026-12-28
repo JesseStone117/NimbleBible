@@ -96,7 +96,7 @@ globalThis.AppTabs = {
             });
         };
         renderList();
-        list.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
+        list.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'center' });
         dialog.querySelector('.tab-add').addEventListener('click', () => {
             dismiss();
             this.startReadingTab();
@@ -513,6 +513,8 @@ globalThis.AppTabs = {
             const active = tab.id === this.state.activeTabId;
             if (button.firstElementChild.textContent !== label || active !== button.classList.contains('active')) {
                 button.firstElementChild.textContent = label;
+                button.dataset.compact = this.getTabLabel(tab);
+                button.setAttribute('aria-label', label);
                 button.title = active ? `Edit ${label}` : label;
                 button.classList.toggle('active', active);
                 button.setAttribute('aria-current', active ? 'page' : 'false');
@@ -683,7 +685,10 @@ globalThis.AppTabs = {
     updateTabsBarVisibility() {
         const count = this.state.tabs.length;
         const badge = document.getElementById('tab-count');
-        if (badge) badge.textContent = count;
+        if (badge) {
+            badge.textContent = count;
+            this.els.tabOptionsBtn?.setAttribute('aria-label', `Manage tabs (${count})`);
+        }
         if (this.els.tabsBar) {
             this.els.tabsBar.dataset.count = count;
             this.els.tabsBar.classList.toggle('hidden', !count);

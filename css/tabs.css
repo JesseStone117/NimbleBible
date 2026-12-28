@@ -2,6 +2,7 @@
     flex: none;
     background: var(--surface);
     border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
 }
 
 .tabs-inner {
@@ -10,25 +11,50 @@
     margin-inline: auto;
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding-block: 3px;
+    gap: 10px;
+    padding-block: 5px;
 }
+
+.main-nav > button {
+    flex: none;
+    gap: 6px;
+    min-width: 44px;
+    padding-inline: 10px;
+    position: relative;
+}
+
+#tab-count {
+    font-size: .75rem;
+    border-radius: 5px;
+    background: var(--tint);
+    color: var(--accent);
+    padding-inline: 5px;
+}
+
+#app:not([data-current-view="verseView"]) #toolbar-toggle-btn { display: none; }
+#toolbar-toggle-btn .toggle-arrow { width: 14px; transform: rotate(180deg); }
+#toolbar-toggle-btn.playing, #toolbar-toggle-btn[aria-expanded="true"] { background: var(--tint); color: var(--accent); }
+#toolbar-toggle-btn[aria-expanded="true"] .toggle-arrow { transform: none; }
+#toolbar-toggle-btn, #nimble-nav-btn { touch-action: none; }
+#nimble-nav-btn { background: var(--blue); color: white; padding-inline: 16px; }
+#nimble-nav-btn .icon { stroke-width: 2.5; }
+#nimble-nav-btn .progress-border__path { stroke: var(--ink); }
 
 #tabs-container {
     display: flex;
+    flex: 1;
     min-width: 0;
-    gap: 4px;
+    gap: 5px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scrollbar-width: thin;
     scrollbar-color: var(--line) transparent;
-    padding-inline: 10px;
-    margin-inline: -10px;
-    scroll-padding-inline: 10px;
-    mask-image: linear-gradient(to right, transparent, black 10px, black calc(100% - 10px), transparent);
+    padding-inline: 6px;
+    scroll-padding-inline: 6px;
+    mask-image: linear-gradient(to right, transparent, black 6px, black calc(100% - 6px), transparent);
 }
 
-.tab-item, #new-tab-btn, .tab-options-popup button {
+.tab-item, .tab-options-popup button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -40,22 +66,18 @@
     min-height: 44px;
 }
 
-.tab-item, #new-tab-btn {
-    min-width: 40px;
-    min-height: 38px;
+.tab-item {
     color: var(--muted);
     -webkit-touch-callout: none;
     user-select: none;
-}
-
-.tab-item {
-    padding: 0 14px;
-    max-width: min(260px, 63vw);
+    min-width: 44px;
+    padding: 0 12px;
+    max-width: min(260px, 100%);
 }
 
 .tab-item:focus-visible, .tab-open-row button:focus-visible { outline-offset: -2px; }
 .tab-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tab-item.active { color: var(--accent); background: var(--tint); font-weight: 600; }
+.tab-item.active { color: var(--on-accent); background: var(--accent); font-weight: 650; }
 .tab-item .icon { width: 15px; height: 15px; flex: none; }
 .tab-item:not(.active) .icon { display: none; }
 .tab-item.dragging { opacity: .6; cursor: grabbing; }
@@ -180,20 +202,40 @@
 .tab-options-popup button:disabled { opacity: .52; }
 
 @media (hover: hover) {
-    .tab-item:hover, #new-tab-btn:hover,
+    .tab-item:not(.active):hover, .main-nav > button:not(#nimble-nav-btn):hover,
     .tab-options-cancel:hover, .tab-edit:hover, .tab-close:enabled:hover, .tab-add:hover {
         color: var(--accent);
         background: var(--tint);
     }
     .tab-open-link:hover { color: var(--accent); }
     .tab-close:enabled:hover { color: var(--tab-danger); }
+    #nimble-nav-btn:hover { filter: brightness(.94); }
     .tab-submit:enabled:hover { filter: brightness(.94); }
     .tab-dialog-footer button:enabled:hover { text-decoration: underline; }
 }
 
+@media (max-width: 860px), (max-height: 520px) {
+    .tabs-inner {
+        width: calc(100% - 2 * max(8px, env(safe-area-inset-left), env(safe-area-inset-right)));
+        gap: 2px;
+        padding-block: 4px;
+    }
+    .main-nav > button, #nimble-nav-btn { padding: 0; gap: 0; }
+    .tool-label { display: none; }
+    #tab-count { position: absolute; right: 0; top: 1px; font-size: .66rem; padding-inline: 4px; }
+    #toolbar-toggle-btn .toggle-arrow { width: 12px; }
+    .tab-item { gap: 4px; padding-inline: 10px; }
+    .tabs-bar:not([data-count="1"]) .tab-item span { display: none; }
+    .tabs-bar:not([data-count="1"]) .tab-item::before {
+        content: attr(data-compact);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    #tabs-container { scrollbar-width: none; }
+}
+
 @media (max-width: 560px) {
-    .tab-item, #new-tab-btn { min-height: 44px; min-width: 44px; }
-    .tabs-inner { padding-block: 2px; }
     .tab-options-overlay {
         --tab-inset: 20px;
         width: 100%;
@@ -212,9 +254,19 @@
     .tab-dialog-footer button { font-size: .8125rem; }
 }
 
+@media (max-height: 520px) {
+    .tabs-inner { padding-block: 1px; }
+    #tabs-container { gap: 2px; padding-inline: 3px; }
+    .tab-item { padding-inline: 7px; font-size: .79rem; }
+    .tab-item .icon { display: none; }
+    .main-nav > button { min-width: 40px; }
+}
 @media (max-height: 620px) {
     .tab-dialog-heading { padding-block: 8px; margin-bottom: 10px; }
     .tab-options-popup .tab-add { margin-block: 8px 14px; }
     .tab-dialog-footer { margin-top: 14px; padding-top: 8px; }
-    .tab-open-list { max-height: max(108px, calc(100dvh - 380px)); }
+    /* Let the whole sheet scroll so a split window can show more than two tabs. */
+    .tab-open-list { max-height: none; overflow: visible; }
+    .tab-open-row { padding-block: 0; scroll-margin-top: 62px; }
+    .tab-dialog-heading { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 }

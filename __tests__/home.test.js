@@ -120,10 +120,12 @@ test('recently read resumes the last position in this tab while quick access ope
     expect(get('#verse-content').scrollTop).toBe(0);
 });
 
-test('Nimble ends the main navigation and the tab strip precedes the reader toolbar', () => {
+test('the tab strip keeps one Nimble button in reach below the collapsible tools', () => {
     expect(get('.main-nav [data-books]')).toBeNull();
     expect(get('.main-nav').lastElementChild).toBe(get('#nimble-nav-btn'));
-    expect(get('#tabs-bar').nextElementSibling).toBe(get('#audio-toolbar'));
+    expect(get('#audio-toolbar').nextElementSibling).toBe(get('#tabs-bar'));
+    expect(get('#tabs-bar #tab-options-btn')).not.toBeNull();
+    expect(get('#new-tab-btn')).toBeNull();
     expect(get('#tabs-bar').closest('.view')).toBeNull();
     expect(get('#tabs-container .tab-item.active')).not.toBeNull();
 });
@@ -170,6 +172,97 @@ test('an interrupted hold on the verse grid leaves the grid open', () => {
     expect(App.state.nimble.active).toBe(false);
     expect(App.state.currentView).toBe('verseListView');
     expect(document.querySelector('.nimble-anchor')).toBeNull();
+});
+
+test('reading tools follow selection, stay pinned on request and collapse in focus mode', () => {
+    App.openHomeReference('John 3');
+    const tools = get('#audio-toolbar');
+    const toggle = get('#toolbar-toggle-btn');
+    expect(tools.hidden).toBe(true);
+    click('#verse-1 .verse-text');
+    expect(tools.hidden).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    click('#verse-1 .verse-text');
+    expect(tools.hidden).toBe(true);
+    toggle.click();
+    click('#verse-2 .verse-text');
+    click('#verse-2 .verse-text');
+    expect(tools.hidden).toBe(false);
+    click('#reader-menu');
+    expect(get('#reader-menu').getAttribute('aria-expanded')).toBe('true');
+    click('#enter-focus');
+    expect(tools.hidden).toBe(true);
+    expect(get('#reader-menu').getAttribute('aria-expanded')).toBe('false');
+    click('#focus-reader');
+    expect(tools.hidden).toBe(false);
+    toggle.click();
+    expect(tools.hidden).toBe(true);
+});
+
+test('releasing on the highlighted verse before the range timer opens that verse', () => {
+    click('#btn-nt');
+    click('#book-list button:nth-child(4)');
+    click('#chapter-list button:nth-child(3)');
+    click('#picker-title');
+    App.startNimbleMode({ testament: App.state.testament, book: App.state.book, chapter: App.state.chapter });
+    expect(get('#picker-title').getAttribute('aria-expanded')).toBe('false');
+    App.highlightItem(get('#verse-list button:nth-child(16)'));
+    App.endNimbleMode();
+    expect(App.state.targetVerseNum).toBe(16);
+    expect(get('#verse-16').classList.contains('nimble-target')).toBe(true);
+});
+
+test('copy defaults to one reference and clean text, with optional numbering that survives reload', () => {
+    App.openHomeReference('John 3:16-17');
+    const write = jest.spyOn(App, 'copyText').mockImplementation(() => {});
+    try {
+        const [a, b] = App.state.chapter.verses.slice(15, 17).map(v => v.text);
+        click('#copy-verse-btn');
+        expect(write).toHaveBeenLastCalledWith('John 3:16–17 ' + a + ' ' + b, 'Passage copied');
+        App.openLibrary('settings');
+        const toggle = get('[name="omitVerseNumbers"]');
+        expect(toggle.checked).toBe(true);
+        toggle.click();
+        App.loadCollections();
+        App.openLibrary('settings');
+        expect(get('[name="omitVerseNumbers"]').checked).toBe(false);
+        click('#copy-verse-btn');
+        expect(write).toHaveBeenLastCalledWith('John 3:16-17 16 ' + a + ' 17 ' + b, 'Passage copied');
+        click('[name="omitVerseNumbers"]');
+        App.loadCollections();
+        App.els.libraryDialog.close();
+        click('#copy-verse-btn');
+        expect(write).toHaveBeenLastCalledWith('John 3:16–17 ' + a + ' ' + b, 'Passage copied');
+    } finally {
+        write.mockRestore();
+    }
+});
+
+test('a split-screen resize and returning to a tab retain the verse in the middle of the reader', () => {
+    App.openHomeReference('John 3:16');
+    const panel = get('#verse-content');
+    let rowHeight = 80;
+    Object.defineProperty(panel, 'clientHeight', { configurable: true, get: () => 300 });
+    const top = jest.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function () {
+        return (Number(this.dataset.verseNumber) - 1) * rowHeight;
+    });
+    const height = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => rowHeight);
+    try {
+        panel.scrollTop = 15.5 * rowHeight - 150;
+        panel.dispatchEvent(new Event('scroll'));
+        rowHeight = 110;
+        window.dispatchEvent(new Event('resize'));
+        expect(panel.scrollTop).toBe(15.5 * rowHeight - 150);
+        const original = App.state.activeTabId;
+        App.createNewTab();
+        rowHeight = 70;
+        App.switchTab(original);
+        expect(panel.scrollTop).toBe(15.5 * rowHeight - 150);
+    } finally {
+        top.mockRestore();
+        height.mockRestore();
+        delete panel.clientHeight;
+    }
 });
 
 test('each audio slider step advances exactly one verse', () => {

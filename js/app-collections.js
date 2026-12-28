@@ -70,6 +70,7 @@ globalThis.AppCollections = {
                     showMarkers: saved.settings?.showMarkers !== false,
                     textSize: ['small', 'standard', 'large'].includes(saved.settings?.textSize) ? saved.settings.textSize : 'standard'
                 };
+                if (saved.settings?.omitVerseNumbers === false) this.state.collectionSettings.omitVerseNumbers = false;
                 if (saved.settings?.textFont === 'sans') this.state.collectionSettings.textFont = 'sans';
             }
         } catch (error) {
@@ -320,6 +321,10 @@ globalThis.AppCollections = {
                 <label class="collection-setting">Show saved verse markers
                     <input type="checkbox" name="showMarkers" role="switch">
                 </label>
+                <label class="collection-setting">Omit verse numbers when copying
+                    <input type="checkbox" name="omitVerseNumbers" role="switch" aria-describedby="copy-note">
+                </label>
+                <p class="collection-muted" id="copy-note">The passage reference is always included.</p>
                 <p class="collection-muted">Tap a verse to select it, or hold and drag across several verses. Then choose Save or Copy.</p>
             </form>`;
         const form = content.querySelector('form');
@@ -330,6 +335,7 @@ globalThis.AppCollections = {
             fields.textFont.value = this.state.collectionSettings.textFont || 'serif';
             fields.textSize.value = this.state.collectionSettings.textSize;
             fields.showMarkers.checked = this.state.collectionSettings.showMarkers;
+            fields.omitVerseNumbers.checked = this.state.collectionSettings.omitVerseNumbers !== false;
         };
         sync();
         form.addEventListener('change', event => {
@@ -339,6 +345,7 @@ globalThis.AppCollections = {
                 return;
             }
             const settings = { textSize: fields.textSize.value, showMarkers: fields.showMarkers.checked };
+            if (!fields.omitVerseNumbers.checked) settings.omitVerseNumbers = false;
             if (fields.textFont.value === 'sans') settings.textFont = 'sans';
             if (!this.commitCollections(this.state.collections, settings)) sync();
         }, true);

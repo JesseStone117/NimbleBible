@@ -443,44 +443,29 @@ globalThis.AppVerseSelection = {
 
     copySelectedVerses() {
         const selection = this.state.verseSelection;
-        let textToCopy = '';
-
-        if (!this.hasVerseSelection()) {
-            const range = this.getCollectionSaveRange();
-            if (range) textToCopy = this.formatCollectionRange(range) + ' ' +
-                this.getPassageSegments(range).flatMap(segment => segment.verses.map(verse => verse.text)).join(' ');
-        } else if (selection.singleSelectedId || selection.rangeStartId) {
-            const startEl = document.getElementById(selection.singleSelectedId || selection.rangeStartId);
-            const endEl = document.getElementById(selection.singleSelectedId || selection.rangeEndId);
-            if (!startEl || !endEl) return;
-            const getRef = el => ({
-                testament: this.state.testament,
-                bookName: el.dataset.bookName || this.state.book.name,
-                chapterNumber: Number(el.dataset.chapterNumber || this.state.chapter.number),
-                verseNumber: Number(el.dataset.verseNumber)
-            });
-            const range = this.normalizePassageRange(getRef(startEl), getRef(endEl));
-            textToCopy = this.getPassageSegments(range).map(({ book, chapter, verses }) => {
-                const start = verses[0].number;
-                const end = verses[verses.length - 1].number;
-                const verseRange = start === end ? `${start}` : `${start}-${end}`;
-                const text = verses.length === 1 ? verses[0].text : verses.map(verse => `${verse.number} ${verse.text}`).join(' ');
-                return `${book.name} ${chapter.number}:${verseRange} ${text}`;
-            }).join('\n');
-        } else if (selection.singleSelected !== null) {
-            const verse = this.state.chapter.verses.find(v => v.number === selection.singleSelected);
-            if (verse) {
-                textToCopy = `${this.state.book.name} ${this.state.chapter.number}:${verse.number} ${verse.text}`;
-            }
-        } else if (selection.rangeStart !== null && selection.rangeEnd !== null) {
-            const verses = this.state.chapter.verses.filter(v =>
-                v.number >= selection.rangeStart && v.number <= selection.rangeEnd
+        let range = this.getCollectionSaveRange();
+        // Older numeric selections have no rendered element IDs.
+        if (this.hasVerseSelection() && !selection.singleSelectedId && !selection.rangeStartId) {
+            const ref = number => this.createPassageRef(this.state.book, this.state.chapter, number);
+            range = this.normalizePassageRange(
+                ref(selection.singleSelected ?? selection.rangeStart),
+                ref(selection.singleSelected ?? selection.rangeEnd)
             );
-            if (verses.length > 0) {
-                const verseTexts = verses.map(v => `${v.number} ${v.text}`).join(' ');
-                textToCopy = `${this.state.book.name} ${this.state.chapter.number}:${verses[0].number}-${verses[verses.length - 1].number} ${verseTexts}`;
-            }
         }
+        if (!range) return;
+
+        const numbered = this.state.collectionSettings.omitVerseNumbers === false;
+        const segments = this.getPassageSegments(range);
+        if (!segments.length) return;
+        const textToCopy = numbered ? segments.map(({ book, chapter, verses }) => {
+            const start = verses[0].number;
+            const end = verses.at(-1).number;
+            const reference = `${book.name} ${chapter.number}:${start}` + (start === end ? '' : '-' + end);
+            const text = verses.filter(verse => verse.text).map(verse =>
+                start === end ? verse.text : `${verse.number} ${verse.text}`).join(' ');
+            return `${reference} ${text}`;
+        }).join('\n') : this.formatCollectionRange(range) + ' ' +
+            segments.flatMap(segment => segment.verses.map(verse => verse.text)).filter(Boolean).join(' ');
 
         if (textToCopy) this.copyText(textToCopy, 'Passage copied');
     },

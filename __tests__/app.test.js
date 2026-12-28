@@ -1116,6 +1116,11 @@ describe('Verse Selection', () => {
                     .toEqual(['verse-Genesis-1-7', 'verse-Genesis-1-8', 'verse-Genesis-2-1']);
                 App.copySelectedVerses();
                 expect(copy).toHaveBeenCalledWith(
+                    'Genesis 1:7–2:1 And God made the firmament. And God called the firmament Heaven. Thus the heavens were finished.'
+                );
+                App.state.collectionSettings.omitVerseNumbers = false;
+                App.copySelectedVerses();
+                expect(copy).toHaveBeenLastCalledWith(
                     'Genesis 1:7-8 7 And God made the firmament. 8 And God called the firmament Heaven.\n' +
                     'Genesis 2:1 Thus the heavens were finished.'
                 );
