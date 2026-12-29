@@ -5,6 +5,9 @@ globalThis.ReadingPlayer = class ReadingPlayer {
         this.reader = reader;
         this.audio = new Audio();
         this.audio.preload = 'auto';
+        this.resetTimeline();
+        this.audio.onloadedmetadata = () => this.publishPosition();
+        this.audio.onseeked = () => this.publishPosition();
         this.audio.ontimeupdate = () => this.followPosition();
         this.audio.onended = () => {
             if (!this.audio.ended || !this.current) return;
@@ -18,7 +21,9 @@ globalThis.ReadingPlayer = class ReadingPlayer {
             if (this.current && this.audio.paused && !this.audio.ended) reader.pause();
         };
         this.audio.onplay = () => {
-            if (this.current && !this.audio.paused && reader.isPaused) reader.play();
+            if (this.audio.paused || reader.player !== this) return;
+            if (!this.current) this.audio.pause();
+            if (reader.isPaused) reader.play();
         };
         this.audio.onerror = () => {
             if (this.current && this.audio.error) reader.handleError();
@@ -31,6 +36,11 @@ globalThis.ReadingPlayer = class ReadingPlayer {
             previoustrack: () => reader.seekToVerse(reader.currentVerseIndex - 1),
             nexttrack: () => reader.seekToVerse(reader.currentVerseIndex + 1)
         };
+        if (this.media?.setPositionState) {
+            this.actions.seekto = ({ seekTime }) => this.seekToTime(seekTime);
+            this.actions.seekbackward = ({ seekOffset = 10 }) => this.seekToTime(this.position - seekOffset);
+            this.actions.seekforward = ({ seekOffset = 10 }) => this.seekToTime(this.position + seekOffset);
+        }
         this.bindActions(true);
     }
 
@@ -45,7 +55,60 @@ globalThis.ReadingPlayer = class ReadingPlayer {
         }
     }
 
+    // The whole chapter isn't synthesized up front. Estimate each verse from
+    // its word count, then replace the estimate with its exact PCM duration.
+    resetTimeline() {
+        this.lengths = this.reader.verses.map(verse => 0.7 + verse.text.trim().split(/\s+/).length / 3.3);
+        this.seekFraction = 0;
+        this.updateOffsets();
+    }
+
+    updateOffsets() {
+        this.offsets = [0];
+        for (const length of this.lengths) this.offsets.push(this.offsets.at(-1) + length);
+    }
+
+    get position() {
+        if (this.current) return this.offsets[this.current.marks[0].index] + this.audio.currentTime;
+        const index = this.reader.currentVerseIndex;
+        return this.offsets[index] + this.seekFraction * this.lengths[index];
+    }
+
+    // Override the browser's per-file clock. The OS advances this position
+    // between updates while playing, so there's no polling in the background.
+    publishPosition() {
+        if (!this.media?.setPositionState) return;
+        const duration = this.offsets.at(-1);
+        try {
+            this.media.setPositionState({
+                duration,
+                position: Math.max(0, Math.min(duration, this.position)),
+                playbackRate: this.audio.playbackRate || 1
+            });
+        } catch {
+            // Partial Media Session support must not interrupt playback.
+        }
+    }
+
+    seekToTime(seconds) {
+        if (!Number.isFinite(seconds)) return;
+        const time = Math.max(0, Math.min(seconds, this.offsets.at(-1) - 0.01));
+        const index = this.offsets.findLastIndex(start => start <= time);
+        const offset = time - this.offsets[index];
+        const mark = this.current?.marks.find(item => item.index === index);
+        if (mark) {
+            this.audio.currentTime = mark.time + offset;
+            this.followPosition();
+            this.publishPosition();
+        } else {
+            // Preserve the relative location within a not-yet-generated verse
+            // even if its actual duration differs from the estimate.
+            this.reader.seekToVerse(index, offset / this.lengths[index]);
+        }
+    }
+
     updateMetadata() {
+        this.publishPosition();
         if (!this.media || !globalThis.MediaMetadata) return;
         const verse = this.reader.verses[this.reader.currentVerseIndex];
         this.media.metadata = new MediaMetadata({
@@ -72,26 +135,32 @@ globalThis.ReadingPlayer = class ReadingPlayer {
     pause() {
         this.audio.pause();
         if (this.media) this.media.playbackState = 'paused';
+        this.publishPosition();
     }
 
-    clear() {
+    clear(fraction = 0) {
+        this.seekFraction = fraction;
         this.preparing?.abort();
         this.preparing = null;
         this.current = null;
         this.next = null;
+        // Keep the old source paused until the replacement is ready. Removing
+        // it on a seek can make the OS dismiss its controls while buffering.
         this.audio.pause();
-        this.audio.removeAttribute('src');
-        this.audio.load();
-        if (this.url) URL.revokeObjectURL(this.url);
-        this.url = null;
     }
 
     dispose() {
         this.clear();
+        this.audio.removeAttribute('src');
+        this.audio.load();
+        if (this.url) URL.revokeObjectURL(this.url);
+        this.url = null;
         this.bindActions(false);
         if (this.media) {
             this.media.playbackState = 'none';
             this.media.metadata = null;
+            try { this.media.setPositionState?.(); } catch { /* Unsupported by some browsers. */ }
+            this.media = null;
         }
     }
 
@@ -121,9 +190,12 @@ globalThis.ReadingPlayer = class ReadingPlayer {
                 const target = this.current && remaining > 3 ? 20 : 5.5;
                 if (samples >= target * model.sampleRate) break;
             }
+            for (const [i, mark] of marks.entries()) this.lengths[mark.index] = parts[i].length / model.sampleRate;
+            this.updateOffsets();
             this.next = { blob: reader.makeWav(parts, model.sampleRate), marks };
             this.preparing = null;
             if (!this.current && reader.isPlaying) this.startClip();
+            else this.publishPosition();
         } catch {
             if (controller.signal.aborted) return;
             reader.handleSpeechError();
@@ -136,6 +208,10 @@ globalThis.ReadingPlayer = class ReadingPlayer {
         const previous = this.url;
         this.url = URL.createObjectURL(this.current.blob);
         this.audio.src = this.url;
+        if (this.seekFraction) {
+            this.audio.currentTime = this.seekFraction * this.lengths[this.current.marks[0].index];
+            this.seekFraction = 0;
+        }
         if (previous) URL.revokeObjectURL(previous);
         this.followPosition();
         this.playElement();
@@ -148,6 +224,7 @@ globalThis.ReadingPlayer = class ReadingPlayer {
             await this.audio.play();
             if (clip !== this.current || !this.reader.isPlaying) return;
             if (this.media) this.media.playbackState = 'playing';
+            this.publishPosition();
             this.reader.setLoading('');
         } catch (error) {
             if (clip !== this.current || !this.reader.isPlaying) return;

@@ -18,7 +18,10 @@ function endClip() {
 beforeEach(() => {
     sources = [];
     actions = {};
-    media = { setActionHandler: (action, handler) => { actions[action] = handler; } };
+    media = {
+        setActionHandler: (action, handler) => { actions[action] = handler; },
+        setPositionState: jest.fn(position => { media.position = position; })
+    };
     Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: media });
     globalThis.MediaMetadata = jest.fn(data => data);
     element = {
@@ -241,6 +244,88 @@ test('phone actions pause, resume, skip, update metadata and release the media s
     expect(audio.isPlaying).toBe(false);
 });
 
+test('the phone clock spans the chapter and never restarts at a WAV boundary', async () => {
+    audio.play();
+    await flush();
+    // Three six-second verses, delivered in two separate files.
+    expect(media.position).toEqual({ duration: 18, position: 0, playbackRate: 1 });
+    endClip();
+    await flush();
+    expect(media.position).toMatchObject({ duration: 18, position: 6 });
+    element.currentTime = 6.5;
+    element.ontimeupdate();
+    expect(audio.getCurrentVerseNumber()).toBe(4);
+    expect(media.position.position).toBe(12.5);
+    actions.stop();
+    expect(media.position).toBeUndefined();
+    expect(actions.seekto).toBeNull();
+    expect(element.removeAttribute).toHaveBeenCalledWith('src');
+    element.onseeked();
+    expect(media.position).toBeUndefined();
+});
+
+test('starting later includes earlier verses without synthesizing them first', async () => {
+    audio.setSelection(1, 1);
+    audio.play();
+    await flush();
+    expect(model.synth.mock.calls.map(call => call[0])).toEqual(['Two', 'Four']);
+    expect(media.position.position).toBeGreaterThan(0);
+    expect(media.position.duration - media.position.position).toBeCloseTo(12);
+    actions.seekto({ seekTime: 0 });
+    await flush();
+    expect(audio.currentVerseIndex).toBe(0);
+    expect(media.position.position).toBe(0);
+});
+
+test('phone seeks within the current file and across files while paused', async () => {
+    audio.play();
+    await flush();
+    const firstUrl = element.url;
+    actions.seekto({ seekTime: 2.5 });
+    expect(element.currentTime).toBe(2.5);
+    expect(element.url).toBe(firstUrl);
+    actions.pause();
+    actions.seekforward({ seekOffset: 11 });
+    expect(audio.isPaused).toBe(true);
+    expect(media.position.position).toBe(13.5);
+    expect(media.metadata.title).toBe('Verse 4');
+    expect(element.play).toHaveBeenCalledTimes(1);
+    actions.play();
+    await flush();
+    expect(element.currentTime).toBe(1.5);
+    expect(media.position.position).toBe(13.5);
+    actions.seekbackward({ seekOffset: 10 });
+    await flush();
+    expect(audio.currentVerseIndex).toBe(0);
+    expect(element.currentTime).toBe(3.5);
+    expect(media.position.position).toBe(3.5);
+});
+
+test('a seek within an unrendered verse keeps the requested fraction once its length is known', async () => {
+    audio.setVerses(Array.from({ length: 40 }, (_, i) => ({ number: i + 1, text: 'Verse' })));
+    audio.play();
+    await flush();
+    const target = audio.player.offsets[25] + audio.player.lengths[25] * 0.5;
+    actions.seekto({ seekTime: target });
+    await flush();
+    expect(audio.getCurrentVerseNumber()).toBe(26);
+    expect(element.currentTime).toBeCloseTo(3);
+    // The requested midpoint is now three seconds into the measured verse.
+    expect(media.position.position).toBeCloseTo(audio.player.offsets[25] + 3);
+    expect(media.position.duration).toBeGreaterThan(media.position.position);
+});
+
+test('browsers without position controls keep native playback and verse skipping', async () => {
+    delete media.setPositionState;
+    audio.play();
+    await flush();
+    expect(actions.seekto).toBeUndefined();
+    actions.nexttrack();
+    await flush();
+    expect(audio.currentVerseIndex).toBe(1);
+    expect(audio.onError).not.toHaveBeenCalled();
+});
+
 test('direct system pause and play events keep the in-app button in sync', async () => {
     audio.play();
     await flush();
@@ -287,7 +372,8 @@ test('pause preserves queued speech and a paused seek stays silent until resume'
     expect(model.synth).toHaveBeenCalledTimes(prepared);
     audio.pause();
     audio.seekToVerse(1);
-    expect(element.removeAttribute).toHaveBeenCalledWith('src');
+    expect(element.removeAttribute).not.toHaveBeenCalled();
+    expect(element.load).not.toHaveBeenCalled();
     expect(audio.isPaused).toBe(true);
     expect(model.synth).toHaveBeenCalledTimes(prepared);
     audio.play();

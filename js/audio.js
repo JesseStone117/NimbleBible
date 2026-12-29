@@ -100,7 +100,9 @@ const AudioManager = {
         if (this.voice === voice) return;
         this.voice = voice;
         this.player?.clear();
+        this.player?.resetTimeline();
         if (this.isPlaying) this.player.play();
+        else this.player?.publishPosition();
     },
 
     setVerses(verses, start = 0) {
@@ -222,11 +224,11 @@ const AudioManager = {
         else this.play();
     },
 
-    seekToVerse(verseIndex) {
+    seekToVerse(verseIndex, fraction) {
         if (!Number.isInteger(verseIndex) || !this.verses[verseIndex]) return;
-        if (verseIndex === this.currentVerseIndex && this.player) return;
+        if (verseIndex === this.currentVerseIndex && this.player && fraction === undefined) return;
 
-        this.player?.clear();
+        this.player?.clear(fraction);
         this.loading = '';
         this.currentVerseIndex = verseIndex;
         // Scrubbing outside the selection listens through the chapter. Keep
