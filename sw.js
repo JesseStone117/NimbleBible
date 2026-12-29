@@ -9,6 +9,8 @@ async function cacheAsset(cache, path) {
     const immutable = path === build.dataPath || path.startsWith('/assets/');
     const previous = immutable && await caches.match(path);
     if (previous) return cache.put(path, previous);
+    // Phonon selects one WASM variant at runtime, only after Play.
+    if (path.endsWith('.wasm')) return;
     return cache.add(new Request(path, { cache: immutable ? 'force-cache' : 'no-cache' }));
 }
 
@@ -41,5 +43,17 @@ self.addEventListener('fetch', event => {
     const path = url.pathname === '/' ? '/index.html' : url.pathname;
     if (!assets.has(path)) return;
     event.respondWith(caches.match(path, { cacheName: CACHE_NAME })
-        .then(cached => cached || fetch(request)));
+        .then(async cached => {
+            if (cached) return cached;
+            const response = await fetch(request);
+            if (path.endsWith('.wasm') && response.ok) {
+                try {
+                    const cache = await caches.open(CACHE_NAME);
+                    await cache.put(path, response.clone());
+                } catch {
+                    // A full cache must not prevent online playback.
+                }
+            }
+            return response;
+        }));
 });

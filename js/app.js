@@ -416,8 +416,8 @@ const App = {
             this.activeAudioVerse = verse === null ? null : this.audioElements?.[index];
             if (this.activeAudioVerse) {
                 this.activeAudioVerse.classList.add('audio-active');
-                const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                this.activeAudioVerse.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+                const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                this.activeAudioVerse.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
             }
             this.updateAudioUI();
         };
@@ -427,7 +427,8 @@ const App = {
             this.els.toolbarToggleBtn.classList.toggle('playing', playing);
             this.updateReadingTools();
             audioPlayBtn.classList.toggle('playing', playing);
-            audioPlayBtn.title = playing ? 'Pause' : paused ? 'Resume' : 'Listen to chapter';
+            audioPlayBtn.title = playing ? 'Pause' : paused ? 'Resume'
+                : AudioManager.selectionEnd !== null ? 'Listen to selection' : 'Listen to chapter';
             audioPlayBtn.setAttribute('aria-label', audioPlayBtn.title);
         };
     },
@@ -442,10 +443,14 @@ const App = {
     initAudioForChapter() {
         this.audioElements = Array.from(this.els.verseContent.querySelectorAll('.verse:not(.omitted)'));
         this.els.audioRange.max = Math.max(0, this.audioElements.length - 1);
-        AudioManager.setVerses(this.audioElements.map(element => element.verse));
         const start = this.audioElements.findIndex(el => el.matches('.passage-start, .nimble-target'));
-        if (start > 0) AudioManager.currentVerseIndex = start;
-        this.updateAudioUI();
+        AudioManager.setVerses(this.audioElements.map(element => element.verse), Math.max(0, start));
+    },
+
+    syncAudioSelection() {
+        if (!this.audioElements) return;
+        const selected = el => el.matches('.selected, .range-selected');
+        AudioManager.setSelection(this.audioElements.findIndex(selected), this.audioElements.findLastIndex(selected));
     },
 
     stopAudio() {

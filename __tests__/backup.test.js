@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const get = selector => document.querySelector(selector);
-const settings = { textSize: 'large', textFont: 'sans', showMarkers: false, omitVerseNumbers: false };
+const settings = { textSize: 'large', textFont: 'sans', showMarkers: false, omitVerseNumbers: false, readingVoice: 'Freya' };
 let exported;
 
 beforeAll(async () => {
@@ -50,6 +50,7 @@ test('a JSON round trip restores the library, preferences, history and open pass
 
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(App.state.collectionSettings).toEqual(settings);
+    expect(AudioManager.voice).toBe('Freya');
     expect(App.collectionVerseIndex.has('Matthew:1:1')).toBe(true);
     expect(get('#shortcut-list strong').textContent).toBe('Romans 8:1–4');
     expect(App.recent).toEqual(['John 3']);
@@ -80,6 +81,7 @@ test('backups from before the copy setting omit inline verse numbers by default'
 });
 
 test.each([
+    ['unknown voice', data => { data.settings.readingVoice = 'unknown'; }],
     ['invalid copy preference', data => { data.settings.omitVerseNumbers = 'off'; }],
     ['unknown version', data => { data.version = 99; }],
     ['invalid theme', data => { data.theme = 'unknown'; }],

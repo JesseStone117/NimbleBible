@@ -435,6 +435,7 @@ globalThis.AppVerseSelection = {
     },
 
     syncSelection() {
+        this.syncAudioSelection();
         this.updateCopyButtonState();
         const changed = '.verse:is(.selected,.range-selected) .verse-text[aria-pressed="false"], ' +
             '.verse:not(.selected,.range-selected) .verse-text[aria-pressed="true"]';

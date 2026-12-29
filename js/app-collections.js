@@ -108,6 +108,7 @@ globalThis.AppCollections = {
                     textSize: ['small', 'standard', 'large'].includes(saved.settings?.textSize) ? saved.settings.textSize : 'standard'
                 };
                 if (saved.settings?.omitVerseNumbers === false) this.state.collectionSettings.omitVerseNumbers = false;
+                if (saved.settings?.readingVoice === 'Freya') this.state.collectionSettings.readingVoice = 'Freya';
                 if (saved.settings?.textFont === 'sans') this.state.collectionSettings.textFont = 'sans';
             }
         } catch (error) {
@@ -269,6 +270,7 @@ globalThis.AppCollections = {
         const settings = this.state.collectionSettings || { showMarkers: true, textSize: 'standard' };
         document.documentElement.style.setProperty('--reading-font-size', { small: '1rem', standard: '1.1rem', large: '1.3rem' }[settings.textSize]);
         document.documentElement.style.setProperty('--reading-font-family', settings.textFont === 'sans' ? 'var(--sans)' : 'var(--serif)');
+        globalThis.AudioManager?.setVoice(settings.readingVoice);
         if (!refreshMarkers) return;
         this.els.verseContent?.querySelectorAll('.verse').forEach(element => this.updateVerseCollectionMarker(element));
         this.updateCollectionSaveButton();
@@ -356,6 +358,13 @@ globalThis.AppCollections = {
                     </select>
                 </label>
                 <p class="reading-sample"></p>
+                <label class="collection-setting">Reading voice
+                    <select name="readingVoice" aria-describedby="voice-note">
+                        <option value="Easton">Easton (US)</option>
+                        <option value="Freya">Freya (UK)</option>
+                    </select>
+                </label>
+                <p class="collection-muted" id="voice-note">First play downloads about 70 MB. Phonon reads aloud on this device, even offline.</p>
                 <label class="collection-setting">Show saved verse markers
                     <input type="checkbox" name="showMarkers" role="switch">
                 </label>
@@ -363,7 +372,7 @@ globalThis.AppCollections = {
                     <input type="checkbox" name="omitVerseNumbers" role="switch" aria-describedby="copy-note">
                 </label>
                 <p class="collection-muted" id="copy-note">The passage reference is always included.</p>
-                <p class="collection-muted">Tap a verse to select it, or hold and drag across several verses. Then choose Save or Copy.</p>
+                <p class="collection-muted">Tap a verse to select it, or hold and drag across several verses. Then choose Play, Save or Copy.</p>
             </form>`;
         const form = content.querySelector('form');
         form.querySelector('.reading-sample').textContent = DataManager.getChapter('Genesis', 1)?.verses[0]?.text || '';
@@ -371,6 +380,7 @@ globalThis.AppCollections = {
         const sync = () => {
             fields.theme.value = document.documentElement.dataset.theme || 'light';
             fields.textFont.value = this.state.collectionSettings.textFont || 'serif';
+            fields.readingVoice.value = this.state.collectionSettings.readingVoice || 'Easton';
             fields.textSize.value = this.state.collectionSettings.textSize;
             fields.showMarkers.checked = this.state.collectionSettings.showMarkers;
             fields.omitVerseNumbers.checked = this.state.collectionSettings.omitVerseNumbers !== false;
@@ -384,6 +394,7 @@ globalThis.AppCollections = {
             }
             const settings = { textSize: fields.textSize.value, showMarkers: fields.showMarkers.checked };
             if (!fields.omitVerseNumbers.checked) settings.omitVerseNumbers = false;
+            if (fields.readingVoice.value !== 'Easton') settings.readingVoice = fields.readingVoice.value;
             if (fields.textFont.value === 'sans') settings.textFont = 'sans';
             if (!this.commitCollections(this.state.collections, settings)) sync();
         }, true);

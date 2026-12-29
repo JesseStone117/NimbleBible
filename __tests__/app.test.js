@@ -78,27 +78,6 @@ window.history.pushState = jest.fn();
 window.history.replaceState = jest.fn();
 window.history.back = jest.fn();
 
-// Mock speechSynthesis for AudioManager
-window.speechSynthesis = {
-    getVoices: () => [],
-    speak: jest.fn(),
-    cancel: jest.fn(),
-    pause: jest.fn(),
-    resume: jest.fn(),
-    onvoiceschanged: undefined,
-};
-window.SpeechSynthesisUtterance = jest.fn().mockImplementation((text) => ({
-    text,
-    voice: null,
-    lang: 'en-US',
-    rate: 1,
-    pitch: 1,
-    volume: 1,
-    onend: null,
-    onerror: null,
-    onboundary: null,
-}));
-
 // ─── Load source files ─────────────────────────────────────────────────────────
 
 beforeAll(() => {

@@ -329,7 +329,7 @@
     font: 400 calc(var(--reading-font-size) * 1.12)/1.6 var(--reading-font-family);
 }
 
-#copy-note { margin-top: -16px; }
+#copy-note, #voice-note { margin-top: -16px; }
 .reading-settings .collection-muted, .backup-settings p { font-size: .85rem; }
 
 .backup-settings {

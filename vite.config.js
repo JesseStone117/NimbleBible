@@ -24,6 +24,9 @@ function offlineAssets() {
             for (const font of ['dm-sans', 'source-serif-4']) {
                 emit('licenses/' + font + '.txt', await readFile('node_modules/@fontsource-variable/' + font + '/LICENSE'));
             }
+            for (const name of ['LICENSE-APACHE', 'LICENSE-MIT', 'THIRD_PARTY_LICENSES.md']) {
+                emit('licenses/phonon-' + name + '.txt', await readFile('node_modules/phonon-tts/' + name));
+            }
             const files = ['manifest.json', ...(await readdir('icons')).map(name => 'icons/' + name)];
             for (const file of files) emit(file, await readFile(file));
         },
@@ -49,6 +52,8 @@ function offlineAssets() {
 
 export default defineConfig({
     plugins: [offlineAssets()],
+    optimizeDeps: { exclude: ['phonon-tts'] },
+    worker: { format: 'es' },
     server: { open: false },
     preview: { open: false }
 });

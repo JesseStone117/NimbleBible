@@ -1,103 +1,141 @@
-/** Read one verse at a time using the device's speech synthesizer. */
+// Only the model and speaker files are fetched. Scripture stays in the local worker.
+const modelBase = 'https://huggingface.co/gradium/phonon-31m-en/resolve/92741c5b07d085ff840e26fea8ce43110b87852f';
+const voiceBase = 'https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices';
+const voices = {
+    Easton: voiceBase + '/LMDIYE0Oa377Qh6Z.safetensors',
+    Freya: voiceBase + '/GgfEkEJtxZR7gnpy.safetensors'
+};
+
 const AudioManager = {
-    isSupported: false,
+    voice: 'Easton',
     isPlaying: false,
     isPaused: false,
     currentVerseIndex: 0,
     verses: [],
-    utterance: null,
-    voicesLoaded: false,
-    preferredVoice: null,
+    selection: null,
+    selectionEnd: null,
+    session: null,
+    modelPromise: null,
+    loading: '',
 
     onVerseChange: null,
     onProgressUpdate: null,
     onPlayStateChange: null,
     onError: null,
 
-    init() {
-        const synth = globalThis.speechSynthesis;
-        this.isSupported = typeof globalThis.SpeechSynthesisUtterance === 'function' &&
-            ['speak', 'pause', 'resume', 'cancel'].every(method => typeof synth?.[method] === 'function');
-        if (!this.isSupported) return;
-
-        synth.addEventListener?.('voiceschanged', () => this.loadVoices());
-        this.loadVoices();
+    async loadModel() {
+        const { PhononTTS } = await import('phonon-tts');
+        return PhononTTS.load({
+            lang: 'en',
+            device: 'cpu',
+            quant: 'q8',
+            model: {
+                weights: { q8: modelBase + '/model.q8.gguf' },
+                config: modelBase + '/config.json',
+                tokenizer: modelBase + '/tokenizer.json',
+                voices
+            },
+            // Cache both speakers on first use so switching also works offline.
+            voices: Object.keys(voices),
+            cache: true,
+            onProgress: ({ file, loaded, total, cached }) => {
+                if (file !== 'weights' || cached || !this.session) return;
+                const percent = Math.floor(100 * loaded / (total || 64512352));
+                this.setLoading(percent >= 100 ? 'Preparing…' : `Voice ${percent}%`);
+            }
+        });
     },
 
-    loadVoices() {
-        // An empty initial list is normal. The default voice can still work.
-        let voices;
-        try {
-            voices = globalThis.speechSynthesis?.getVoices?.() || [];
-        } catch {
-            // Voice enumeration may be restricted even when speak() works.
-            voices = [];
-        }
-        this.voicesLoaded = voices.length > 0;
-        const english = voices.filter(voice => /^en(-|$)/i.test(voice.lang));
-        this.preferredVoice = english.find(voice => voice.name.includes('Microsoft Brian')) ||
-            english.find(voice => /neural|premium|natural|online/i.test(voice.name)) ||
-            english[0] || null;
+    setLoading(label) {
+        if (label === this.loading) return;
+        this.loading = label;
+        this.notifyProgressUpdate();
     },
 
-    setVerses(verses) {
+    setVoice(name) {
+        const voice = Object.hasOwn(voices, name) ? name : 'Easton';
+        if (this.voice === voice) return;
+        this.voice = voice;
+        this.cancelVerse();
+        if (this.isPlaying) this.readVerse();
+    },
+
+    setVerses(verses, start = 0) {
         this.verses = verses || [];
+        this.start = start;
+        this.selection = null;
         this.stop();
     },
 
-    play() {
+    setSelection(first, last) {
+        if (first < 0 && !this.selection) return;
+        this.selection = first < 0 ? null : { first, last };
+        this.stop();
+    },
+
+    async play() {
         if (!this.verses.length || this.isPlaying) return;
-        if (!this.isSupported) {
-            this.onError?.('This browser doesn’t support reading aloud.');
+        const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+        if (!Context || !globalThis.Worker || !globalThis.WebAssembly) {
+            this.onError?.('This browser doesn’t support on-device reading aloud.');
             return;
         }
 
-        const resume = this.isPaused && this.utterance;
         this.isPlaying = true;
         this.isPaused = false;
         this.notifyPlayStateChange();
-        if (resume) {
-            try {
-                speechSynthesis.resume();
-            } catch {
-                this.handleError();
-            }
-        } else {
-            this.speakCurrentVerse();
+        let context;
+        try {
+            // Unlock sound directly in the tap handler, before any downloads.
+            context = this.context ||= new Context();
+            const ready = context.resume();
+            if (!this.session) this.readVerse();
+            else this.notifyProgressUpdate();
+            await ready;
+        } catch {
+            if (!context || context === this.context) this.handleError();
         }
     },
 
-    pause() {
+    async pause() {
         if (!this.isPlaying) return;
         this.isPaused = true;
         this.isPlaying = false;
         this.notifyPlayStateChange();
+        this.notifyProgressUpdate();
+        const context = this.context;
         try {
-            speechSynthesis.pause();
+            await context.suspend();
         } catch {
-            this.handleError();
+            if (context === this.context) this.handleError();
         }
     },
 
-    cancelUtterance() {
-        if (!this.utterance) return;
-        // Invalidate callbacks before cancel, which can dispatch an end
-        // or error synchronously or after a replacement has started.
-        this.utterance = null;
-        try {
-            speechSynthesis.cancel();
-            if (speechSynthesis.paused) speechSynthesis.resume();
-        } catch {
-            // An unavailable speech engine must not block chapter navigation.
-            this.isSupported = false;
+    cancelVerse() {
+        const session = this.session;
+        if (!session) return;
+        this.session = null;
+        session.controller.abort();
+        for (const source of session.sources) {
+            source.onended = null;
+            source.stop();
+            source.disconnect();
         }
+        this.loading = '';
     },
 
-    stop() {
-        this.cancelUtterance();
+    stop(resetPosition = true) {
+        this.cancelVerse();
+        if (this.context) {
+            this.context.close().catch(() => {});
+            this.context = null;
+        }
         this.isPlaying = false;
         this.isPaused = false;
-        this.currentVerseIndex = 0;
+        if (resetPosition) {
+            this.currentVerseIndex = this.selection?.first ?? this.start ?? 0;
+            this.selectionEnd = this.selection?.last ?? null;
+        }
         this.notifyPlayStateChange();
         this.onVerseChange?.(null, 0);
         this.notifyProgressUpdate();
@@ -110,13 +148,16 @@ const AudioManager = {
 
     seekToVerse(verseIndex) {
         if (!Number.isInteger(verseIndex) || !this.verses[verseIndex]) return;
-        if (verseIndex === this.currentVerseIndex && this.utterance) return;
+        if (verseIndex === this.currentVerseIndex && this.session) return;
 
-        this.cancelUtterance();
+        this.cancelVerse();
         this.currentVerseIndex = verseIndex;
-        // A paused seek stays paused. Play will start a new utterance.
-        if (this.isPlaying && !this.isSupported) this.handleError();
-        else if (this.isPlaying) this.speakCurrentVerse();
+        // Scrubbing outside the selection listens through the chapter. Keep
+        // the selected text intact for copying, saving and replaying.
+        const range = this.selection;
+        this.selectionEnd = range && verseIndex >= range.first && verseIndex <= range.last ? range.last : null;
+        this.notifyPlayStateChange();
+        if (this.isPlaying) this.readVerse();
         else this.notifyVerseChange();
     },
 
@@ -124,50 +165,76 @@ const AudioManager = {
         this.seekToVerse(this.verses.findIndex(verse => verse.number === verseNumber));
     },
 
-    speakCurrentVerse() {
+    async readVerse() {
         const verse = this.verses[this.currentVerseIndex];
         if (!verse) return this.stop();
 
+        const session = { controller: new AbortController(), sources: new Set(), finished: false };
+        this.session = session;
+        this.loading = this.modelPromise ? '' : 'Loading voice…';
+        this.notifyVerseChange();
+        let model;
         try {
-            const utterance = new SpeechSynthesisUtterance(verse.text);
-            this.utterance = utterance;
-            if (this.preferredVoice) utterance.voice = this.preferredVoice;
-            utterance.lang = this.preferredVoice?.lang || 'en-US';
-            utterance.rate = 0.92;
-
-            // Progress is verse-based. No word boundary updates are needed.
-            utterance.onend = () => {
-                if (this.utterance !== utterance) return;
-                this.utterance = null;
-                if (!this.isPlaying) return;
-                if (this.currentVerseIndex + 1 === this.verses.length) return this.stop();
-                this.currentVerseIndex++;
-                this.speakCurrentVerse();
-            };
-            utterance.onerror = event => {
-                if (this.utterance !== utterance) return;
-                this.utterance = null;
-                if (event.error === 'canceled' || event.error === 'interrupted') {
-                    // Some mobile engines cancel on pause. Resume from this verse.
-                    if (!this.isPaused) this.stop();
-                    return;
-                }
-                this.handleError(event.error);
-            };
-            speechSynthesis.speak(utterance);
+            // Concurrent seeks share a single download, even while the worker starts.
+            this.modelPromise ||= this.loadModel().catch(error => {
+                this.modelPromise = null;
+                throw error;
+            });
+            model = await this.modelPromise;
+            if (session !== this.session) return;
+            const options = { voice: this.voice, signal: session.controller.signal };
+            const context = this.context;
+            let nextTime = 0;
+            for await (const pcm of model.stream(verse.text, options)) {
+                if (session !== this.session) return;
+                if (!pcm.length) continue;
+                const buffer = context.createBuffer(1, pcm.length, model.sampleRate);
+                buffer.copyToChannel(pcm, 0);
+                const source = context.createBufferSource();
+                source.buffer = buffer;
+                source.connect(context.destination);
+                source.onended = () => {
+                    source.disconnect();
+                    session.sources.delete(source);
+                    this.advanceIfDrained(session);
+                };
+                // Schedule on the audio clock so small gaps in worker delivery
+                // don't interrupt playback. Suspend/resume freezes this clock.
+                nextTime = Math.max(nextTime, context.currentTime + (nextTime ? 0.005 : 0.12));
+                source.start(nextTime);
+                session.sources.add(source);
+                nextTime += buffer.duration;
+                this.setLoading('');
+            }
+            if (session !== this.session) return;
+            if (!nextTime) throw new Error('Empty speech stream');
+            session.finished = true;
+            this.advanceIfDrained(session);
         } catch {
-            this.handleError();
-            return;
+            if (session !== this.session) return;
+            if (model) {
+                model.dispose();
+                this.modelPromise = null;
+            }
+            this.handleError(!model);
         }
-
-        if (this.utterance) this.notifyVerseChange();
     },
 
-    handleError(code) {
-        this.stop();
-        this.onError?.(code === 'network'
-            ? 'Check your connection and try reading aloud again.'
-            : 'Couldn’t read aloud. Check your device’s speech settings and try again.');
+    // Generation can finish seconds before the listener hears the last sample.
+    advanceIfDrained(session) {
+        if (session !== this.session || !session.finished || session.sources.size) return;
+        this.session = null;
+        if (this.currentVerseIndex >= (this.selectionEnd ?? this.verses.length - 1)) return this.stop();
+        this.currentVerseIndex++;
+        if (this.isPlaying) this.readVerse();
+        else this.notifyVerseChange();
+    },
+
+    handleError(loading = false) {
+        this.stop(false);
+        this.onError?.(loading
+            ? 'Couldn’t load the voice. Check your connection and tap Play to retry.'
+            : 'Couldn’t read aloud. Tap Play to try again.');
     },
 
     getProgress() {
@@ -186,6 +253,7 @@ const AudioManager = {
     },
 
     getTimeDisplay() {
+        if (this.isPlaying && this.loading) return this.loading;
         const total = this.verses.length;
         return `Verse ${total ? this.currentVerseIndex + 1 : 0} of ${total}`;
     },
@@ -204,4 +272,3 @@ const AudioManager = {
 };
 
 globalThis.AudioManager = AudioManager;
-AudioManager.init();

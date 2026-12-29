@@ -369,6 +369,39 @@ test('a split-screen resize and returning to a tab retain the verse in the middl
     }
 });
 
+test('listening follows a tapped verse, a backwards selection and then the chapter', () => {
+    App.openHomeReference('John 11:35');
+    expect(AudioManager.getCurrentVerseNumber()).toBe(35);
+    click('#verse-36 .verse-text');
+    expect(AudioManager.selection).toEqual({ first: 35, last: 35 });
+    expect(get('#audio-play-btn').getAttribute('aria-label')).toBe('Listen to selection');
+    expect(get('#audio-range').value).toBe('35');
+    App.setVerseRangeSelection(37, 35);
+    expect(AudioManager.selection).toEqual({ first: 34, last: 36 });
+    expect(get('#audio-time').textContent).toBe('Verse 35 of 57');
+    App.clearVerseSelection();
+    expect(AudioManager.selection).toBeNull();
+    expect(AudioManager.getCurrentVerseNumber()).toBe(35);
+    expect(get('#audio-play-btn').getAttribute('aria-label')).toBe('Listen to chapter');
+});
+
+test('reading voice persists without loading a model or changing copy preferences', () => {
+    App.openLibrary('settings');
+    const field = get('[name="readingVoice"]');
+    expect(field.value).toBe('Easton');
+    field.value = 'Freya';
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(AudioManager.voice).toBe('Freya');
+    App.loadCollections();
+    expect(App.state.collectionSettings.readingVoice).toBe('Freya');
+    expect(get('[name="omitVerseNumbers"]').checked).toBe(true);
+    field.value = 'Easton';
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(AudioManager.voice).toBe('Easton');
+    expect(AudioManager.modelPromise).toBeNull();
+    get('#library-dialog').close();
+});
+
 test('each audio slider step advances exactly one verse', () => {
     App.openHomeReference('Psalm 119');
     const slider = get('#audio-range');
