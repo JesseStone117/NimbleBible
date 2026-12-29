@@ -329,6 +329,77 @@
     font: 400 calc(var(--reading-font-size) * 1.12)/1.6 var(--reading-font-family);
 }
 
+/* Keep the 30 speakers off the main settings page, especially in split screen. */
+.voice-picker-open span { margin-left: auto; color: var(--accent); }
+.voice-picker-open .icon { width: 17px; height: 17px; color: var(--accent); flex: none; }
+#app #library-dialog[data-page="voices"] :is(.library-nav, .library-actions, #toolbar-toggle-btn) { display: none; }
+#library-dialog[data-page="voices"] .library-content { padding-top: 0; scroll-padding-block-start: 60px; }
+.voice-accents {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    padding-block: 4px 8px;
+    gap: 6px;
+    background: var(--surface);
+}
+.voice-accents button {
+    flex: 1;
+    min-height: 44px;
+    color: var(--muted);
+    background: var(--paper);
+    font-weight: 600;
+    border-radius: 10px;
+}
+.voice-accents button[aria-pressed="true"] { color: var(--accent); background: var(--tint); }
+.voice-group h3 {
+    color: var(--muted);
+    font: 600 .82rem var(--sans);
+    margin: 8px 0 4px;
+}
+.voice-group + .voice-group:not([hidden]) { margin-top: 14px; }
+.voice-row {
+    display: flex;
+    align-items: center;
+    padding-left: 10px;
+    border-radius: 10px;
+}
+.voice-row:has(input:checked) { color: var(--accent); background: var(--tint); }
+.voice-row label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-height: 46px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.voice-row input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); }
+.voice-row small { color: var(--muted); font-size: .76rem; }
+.voice-preview {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    color: var(--accent);
+    border-radius: 50%;
+}
+.voice-preview .icon {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    width: 30px;
+    height: 30px;
+    padding: 7px;
+}
+.voice-preview:not(.active) .icon:last-child, .voice-preview.active .icon:first-child { display: none; }
+.voice-preview.active .icon { background: var(--accent); color: var(--paper); border-color: transparent; }
+@media (hover: hover) {
+    .voice-row:hover { background: var(--tint); }
+    .voice-preview:hover .icon { border-color: var(--accent); }
+}
+
 #copy-note, #voice-note { margin-top: -16px; }
 .reading-settings .collection-muted, .backup-settings p { font-size: .85rem; }
 

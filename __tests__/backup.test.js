@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const get = selector => document.querySelector(selector);
-const settings = { textSize: 'large', textFont: 'sans', showMarkers: false, omitVerseNumbers: false, readingVoice: 'Freya' };
+const settings = { textSize: 'large', textFont: 'sans', showMarkers: false, omitVerseNumbers: false, readingVoice: 'Marlowe' };
 let exported;
 
 beforeAll(async () => {
@@ -50,7 +50,7 @@ test('a JSON round trip restores the library, preferences, history and open pass
 
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(App.state.collectionSettings).toEqual(settings);
-    expect(AudioManager.voice).toBe('Freya');
+    expect(AudioManager.voice).toBe('Marlowe');
     expect(App.collectionVerseIndex.has('Matthew:1:1')).toBe(true);
     expect(get('#shortcut-list strong').textContent).toBe('Romans 8:1–4');
     expect(App.recent).toEqual(['John 3']);

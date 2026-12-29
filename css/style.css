@@ -425,7 +425,7 @@ dialog[open] { animation: enter .15s ease-out; }
     background: #c68a1c17; box-shadow: inset 3px 0 #cc9339;
 }
 .verse:is(.selected,.range-selected,.audio-active) { background: var(--tint); box-shadow: inset 3px 0 var(--accent); }
-.verse.range-selected.audio-active { background: color-mix(in srgb, var(--accent) 20%, var(--tint)); }
+.verse.audio-active { background: color-mix(in srgb, var(--accent) 20%, var(--tint)); }
 .verse:is(.passage-start,.range-start):not(.range-end, .passage-end) { border-radius: 10px 10px 0 0; }
 .verse:is(.passage-middle,.range-middle) { border-radius: 0; }
 .verse:is(.passage-end,.range-end):not(.range-start,.passage-start) { border-radius: 0 0 10px 10px; }

@@ -48,7 +48,7 @@ globalThis.AppBackup = {
         check(typeof settings?.showMarkers === 'boolean' &&
             (settings.omitVerseNumbers === undefined || typeof settings.omitVerseNumbers === 'boolean') &&
             ['small', 'standard', 'large'].includes(settings.textSize) &&
-            [undefined, 'Easton', 'Freya'].includes(settings.readingVoice) &&
+            (settings.readingVoice === undefined || globalThis.AudioManager.hasVoice(settings.readingVoice)) &&
             [undefined, 'serif', 'sans'].includes(settings.textFont));
 
         const reference = label => typeof label === 'string' && this.parsePassageReference(label);

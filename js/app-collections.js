@@ -28,7 +28,11 @@ globalThis.AppCollections = {
             </div>`;
         dialog.querySelector('h2').textContent = title;
         dialog.querySelector('.panel-close').addEventListener('click', () => dialog.close());
-        dialog.querySelector('.collection-back').addEventListener('click', () => this.openLibrary('collections'));
+        dialog.querySelector('.collection-back').addEventListener('click', () => {
+            if (dialog.dataset.page !== 'voices') return this.openLibrary('collections');
+            this.openLibrary('settings');
+            dialog.querySelector('.voice-picker-open').focus();
+        });
         dialog.addEventListener('click', event => {
             if (event.target === dialog) dialog.close();
         });
@@ -65,6 +69,7 @@ globalThis.AppCollections = {
         }, true);
         dialog.addEventListener('close', () => {
             if (dialog.open) return;
+            globalThis.AudioManager?.stopPreview();
             document.querySelectorAll('[aria-controls="library-dialog"]').forEach(button => {
                 button.setAttribute('aria-expanded', 'false');
             });
@@ -108,7 +113,9 @@ globalThis.AppCollections = {
                     textSize: ['small', 'standard', 'large'].includes(saved.settings?.textSize) ? saved.settings.textSize : 'standard'
                 };
                 if (saved.settings?.omitVerseNumbers === false) this.state.collectionSettings.omitVerseNumbers = false;
-                if (saved.settings?.readingVoice === 'Freya') this.state.collectionSettings.readingVoice = 'Freya';
+                if (globalThis.AudioManager?.hasVoice(saved.settings?.readingVoice)) {
+                    this.state.collectionSettings.readingVoice = saved.settings.readingVoice;
+                }
                 if (saved.settings?.textFont === 'sans') this.state.collectionSettings.textFont = 'sans';
             }
         } catch (error) {
@@ -317,20 +324,27 @@ globalThis.AppCollections = {
         if (page === 'detail' && !collection) return this.openLibrary('collections');
 
         dialog.querySelector('[data-collection-message]').hidden = true;
-        dialog.querySelector('.collection-back').hidden = page !== 'detail' && page !== 'memberships';
-        title.textContent = collection?.name || (page === 'memberships' ? 'Saved in' : 'NimbleBible');
-        const activePage = page === 'settings' ? 'settings' : 'collections';
+        globalThis.AudioManager?.stopPreview();
+        dialog.dataset.page = page;
+        const back = dialog.querySelector('.collection-back');
+        back.hidden = !['detail', 'memberships', 'voices'].includes(page);
+        back.setAttribute('aria-label', page === 'voices' ? 'Back to settings' : 'Back to collections');
+        title.textContent = page === 'voices' ? 'Reading voice'
+            : collection?.name || (page === 'memberships' ? 'Saved in' : 'NimbleBible');
+        const activePage = page === 'settings' || page === 'voices' ? 'settings' : 'collections';
         dialog.querySelectorAll('[data-library-page]').forEach(button => {
             if (button.dataset.libraryPage === activePage) button.setAttribute('aria-current', 'page');
             else button.removeAttribute('aria-current');
         });
         content.replaceChildren();
         if (page === 'settings') this.renderReadingSettings(content);
+        else if (page === 'voices') this.renderVoicePicker(content);
         else if (collection) this.renderCollectionDetail(content, collection);
         else this.renderCollectionList(content, context);
         if (!dialog.open) dialog.showModal();
         else if (!document.activeElement?.matches('[data-library-page]')) title.focus();
         content.scrollTop = 0;
+        if (page === 'voices') content.querySelector('input:checked')?.scrollIntoView?.({ block: 'nearest' });
     },
 
     renderReadingSettings(content) {
@@ -358,13 +372,10 @@ globalThis.AppCollections = {
                     </select>
                 </label>
                 <p class="reading-sample"></p>
-                <label class="collection-setting">Reading voice
-                    <select name="readingVoice" aria-describedby="voice-note">
-                        <option value="Easton">Easton (US)</option>
-                        <option value="Freya">Freya (UK)</option>
-                    </select>
-                </label>
-                <p class="collection-muted" id="voice-note">First play downloads about 70 MB. Phonon reads aloud on this device, even offline.</p>
+                <button type="button" class="collection-setting voice-picker-open" aria-describedby="voice-note">
+                    Reading voice <span></span>${this.collectionIcon('chevron-right')}
+                </button>
+                <p class="collection-muted" id="voice-note">First play downloads about 70 MB. Each voice is saved for offline use after you play it.</p>
                 <label class="collection-setting">Show saved verse markers
                     <input type="checkbox" name="showMarkers" role="switch">
                 </label>
@@ -376,11 +387,14 @@ globalThis.AppCollections = {
             </form>`;
         const form = content.querySelector('form');
         form.querySelector('.reading-sample').textContent = DataManager.getChapter('Genesis', 1)?.verses[0]?.text || '';
+        const picker = form.querySelector('.voice-picker-open');
+        const selected = globalThis.AudioManager?.voiceOptions.find(item => item.name === this.state.collectionSettings.readingVoice);
+        picker.querySelector('span').textContent = selected ? `${selected.name} (${selected.accent})` : 'Easton (US)';
+        picker.addEventListener('click', () => this.openLibrary('voices'));
         const fields = form.elements;
         const sync = () => {
             fields.theme.value = document.documentElement.dataset.theme || 'light';
             fields.textFont.value = this.state.collectionSettings.textFont || 'serif';
-            fields.readingVoice.value = this.state.collectionSettings.readingVoice || 'Easton';
             fields.textSize.value = this.state.collectionSettings.textSize;
             fields.showMarkers.checked = this.state.collectionSettings.showMarkers;
             fields.omitVerseNumbers.checked = this.state.collectionSettings.omitVerseNumbers !== false;
@@ -394,11 +408,76 @@ globalThis.AppCollections = {
             }
             const settings = { textSize: fields.textSize.value, showMarkers: fields.showMarkers.checked };
             if (!fields.omitVerseNumbers.checked) settings.omitVerseNumbers = false;
-            if (fields.readingVoice.value !== 'Easton') settings.readingVoice = fields.readingVoice.value;
+            const voice = this.state.collectionSettings.readingVoice;
+            if (voice) settings.readingVoice = voice;
             if (fields.textFont.value === 'sans') settings.textFont = 'sans';
             if (!this.commitCollections(this.state.collections, settings)) sync();
         }, true);
         this.renderBackupSettings(content);
+    },
+
+    renderVoicePicker(content) {
+        const audio = globalThis.AudioManager;
+        const selected = audio.voiceOptions.find(item => item.name === audio.voice);
+        const sample = DataManager.getChapter('Genesis', 1).verses[0].text;
+        content.innerHTML = `
+            <div class="voice-accents" role="group" aria-label="Accent">
+                <button data-accent="US">American</button>
+                <button data-accent="UK">British</button>
+            </div>
+            <div class="voice-list" role="radiogroup" aria-label="Reading voice"></div>`;
+        const list = content.querySelector('.voice-list');
+        const accents = content.querySelectorAll('[data-accent]');
+        const showAccent = accent => {
+            audio.stopPreview();
+            for (const button of accents) {
+                button.setAttribute('aria-pressed', String(button.dataset.accent === accent));
+            }
+            for (const group of list.children) group.hidden = group.dataset.region !== accent;
+            content.scrollTop = 0;
+        };
+        for (const button of accents) button.addEventListener('click', () => showAccent(button.dataset.accent));
+
+        for (const region of ['US', 'UK']) {
+            for (const gender of ['Male', 'Female']) {
+                const group = this.collectionElement('section', 'voice-group');
+                group.dataset.region = region;
+                group.appendChild(this.collectionElement('h3', '', gender));
+                for (const voice of audio.voiceOptions) {
+                    if (voice.accent !== region || voice.gender !== gender) continue;
+                    const row = this.collectionElement('div', 'voice-row');
+                    row.innerHTML = `
+                        <label><input type="radio" name="readingVoice" value="${voice.name}">${voice.name}</label>
+                        <small role="status"></small>
+                        <button class="voice-preview" aria-label="Preview ${voice.name}">
+                            ${this.collectionIcon('play')}${this.collectionIcon('stop')}
+                        </button>`;
+                    const input = row.querySelector('input');
+                    input.checked = voice.name === selected.name;
+                    input.addEventListener('change', () => {
+                        const settings = { ...this.state.collectionSettings, readingVoice: voice.name };
+                        if (voice.name === 'Easton') delete settings.readingVoice;
+                        if (!this.commitCollections(this.state.collections, settings)) {
+                            list.querySelector('input[value="' + audio.voice + '"]').checked = true;
+                        }
+                    });
+                    const button = row.querySelector('button');
+                    const update = status => {
+                        const active = status !== null;
+                        button.classList.toggle('active', active);
+                        button.setAttribute('aria-label', (active ? 'Stop preview of ' : 'Preview ') + voice.name);
+                        row.querySelector('small').textContent = active ? status || 'Playing' : '';
+                    };
+                    button.addEventListener('click', () => {
+                        content.closest('dialog').querySelector('[data-collection-message]').hidden = true;
+                        audio.previewVoice(voice.name, sample, update, message => this.collectionError(message));
+                    });
+                    group.appendChild(row);
+                }
+                list.appendChild(group);
+            }
+        }
+        showAccent(selected.accent);
     },
 
     collectionRow(collection, onClick, saving = false, saved = false) {

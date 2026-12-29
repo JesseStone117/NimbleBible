@@ -428,7 +428,8 @@ const App = {
             this.updateReadingTools();
             audioPlayBtn.classList.toggle('playing', playing);
             audioPlayBtn.title = playing ? 'Pause' : paused ? 'Resume'
-                : AudioManager.selectionEnd !== null ? 'Listen to selection' : 'Listen to chapter';
+                : AudioManager.selectionEnd !== null ? 'Listen to selection'
+                : AudioManager.selection ? `Listen from verse ${AudioManager.getCurrentVerseNumber()}` : 'Listen to chapter';
             audioPlayBtn.setAttribute('aria-label', audioPlayBtn.title);
         };
     },

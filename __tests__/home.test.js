@@ -374,10 +374,13 @@ test('listening follows a tapped verse, a backwards selection and then the chapt
     expect(AudioManager.getCurrentVerseNumber()).toBe(35);
     click('#verse-36 .verse-text');
     expect(AudioManager.selection).toEqual({ first: 35, last: 35 });
-    expect(get('#audio-play-btn').getAttribute('aria-label')).toBe('Listen to selection');
+    expect(get('#audio-play-btn').getAttribute('aria-label')).toBe('Listen from verse 36');
+    expect(AudioManager.selectionEnd).toBeNull();
     expect(get('#audio-range').value).toBe('35');
     App.setVerseRangeSelection(37, 35);
     expect(AudioManager.selection).toEqual({ first: 34, last: 36 });
+    expect(get('#audio-play-btn').getAttribute('aria-label')).toBe('Listen to selection');
+    expect(AudioManager.selectionEnd).toBe(36);
     expect(get('#audio-time').textContent).toBe('Verse 35 of 57');
     App.clearVerseSelection();
     expect(AudioManager.selection).toBeNull();
@@ -385,21 +388,54 @@ test('listening follows a tapped verse, a backwards selection and then the chapt
     expect(get('#audio-play-btn').getAttribute('aria-label')).toBe('Listen to chapter');
 });
 
-test('reading voice persists without loading a model or changing copy preferences', () => {
+test('the picker includes all 30 standard English voices and preserves other settings', () => {
     App.openLibrary('settings');
-    const field = get('[name="readingVoice"]');
-    expect(field.value).toBe('Easton');
-    field.value = 'Freya';
-    field.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(AudioManager.voice).toBe('Freya');
+    expect(get('.voice-picker-open').textContent).toContain('Easton (US)');
+    click('.voice-picker-open');
+    const options = [...document.querySelectorAll('[name="readingVoice"]')];
+    expect(new Set(options.map(field => field.value)).size).toBe(30);
+    expect(new Set(AudioManager.voiceOptions.map(item => item.id)).size).toBe(30);
+    expect(get('[name="readingVoice"]:checked').value).toBe('Easton');
+    expect(document.querySelectorAll('.voice-preview')).toHaveLength(30);
+    for (const accent of ['US', 'UK']) {
+        click(`[data-accent="${accent}"]`);
+        expect(document.querySelectorAll('.voice-group:not([hidden]) input')).toHaveLength(15);
+        expect(get('.voice-group:not([hidden])').dataset.region).toBe(accent);
+    }
+    click('[value="Elodie-Rose"]');
+    expect(AudioManager.voice).toBe('Elodie-Rose');
     App.loadCollections();
-    expect(App.state.collectionSettings.readingVoice).toBe('Freya');
+    expect(App.state.collectionSettings.readingVoice).toBe('Elodie-Rose');
+    click('#library-dialog .collection-back');
+    expect(get('.voice-picker-open').textContent).toContain('Elodie-Rose (UK)');
     expect(get('[name="omitVerseNumbers"]').checked).toBe(true);
-    field.value = 'Easton';
-    field.dispatchEvent(new Event('change', { bubbles: true }));
+    click('[name="omitVerseNumbers"]');
+    expect(AudioManager.voice).toBe('Elodie-Rose');
+    click('[name="omitVerseNumbers"]');
+    click('.voice-picker-open');
+    expect(get('[data-accent="UK"]').getAttribute('aria-pressed')).toBe('true');
+    click('[data-accent="US"]');
+    click('[value="Easton"]');
     expect(AudioManager.voice).toBe('Easton');
     expect(AudioManager.modelPromise).toBeNull();
     get('#library-dialog').close();
+});
+
+test('preview buttons audition the reading sample without changing the selection', () => {
+    App.openLibrary('settings');
+    click('.voice-picker-open');
+    const preview = jest.spyOn(AudioManager, 'previewVoice').mockImplementation((name, text, update) => update(''));
+    try {
+        click('[aria-label="Preview Sterling"]');
+        expect(preview).toHaveBeenCalledWith('Sterling', DataManager.getChapter('Genesis', 1).verses[0].text,
+            expect.any(Function), expect.any(Function));
+        expect(get('.voice-preview.active').getAttribute('aria-label')).toBe('Stop preview of Sterling');
+        expect(get('[name="readingVoice"]:checked').value).toBe('Easton');
+        expect(AudioManager.voice).toBe('Easton');
+    } finally {
+        preview.mockRestore();
+        get('#library-dialog').close();
+    }
 });
 
 test('each audio slider step advances exactly one verse', () => {
