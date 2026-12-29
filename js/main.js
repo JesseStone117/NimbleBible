@@ -2,6 +2,7 @@ import '../css/collections.css';
 import '../css/search.css';
 import '../css/tabs.css';
 import './data.js';
+import './reading-player.js';
 import './audio.js';
 import './app-navigation.js';
 import './app-nimble.js';

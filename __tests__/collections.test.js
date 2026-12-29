@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+require('../js/audio.js');
 require('../js/app-collections.js');
 require('../js/app-backup.js');
 require('../js/app-navigation.js');

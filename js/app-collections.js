@@ -388,8 +388,8 @@ globalThis.AppCollections = {
         const form = content.querySelector('form');
         form.querySelector('.reading-sample').textContent = DataManager.getChapter('Genesis', 1)?.verses[0]?.text || '';
         const picker = form.querySelector('.voice-picker-open');
-        const selected = globalThis.AudioManager?.voiceOptions.find(item => item.name === this.state.collectionSettings.readingVoice);
-        picker.querySelector('span').textContent = selected ? `${selected.name} (${selected.accent})` : 'Easton (US)';
+        const selected = globalThis.AudioManager.selectedVoice;
+        picker.querySelector('span').textContent = `${selected.name} (${selected.accent})`;
         picker.addEventListener('click', () => this.openLibrary('voices'));
         const fields = form.elements;
         const sync = () => {
@@ -418,7 +418,7 @@ globalThis.AppCollections = {
 
     renderVoicePicker(content) {
         const audio = globalThis.AudioManager;
-        const selected = audio.voiceOptions.find(item => item.name === audio.voice);
+        const selected = audio.selectedVoice;
         const sample = DataManager.getChapter('Genesis', 1).verses[0].text;
         content.innerHTML = `
             <div class="voice-accents" role="group" aria-label="Accent">
@@ -456,7 +456,6 @@ globalThis.AppCollections = {
                     input.checked = voice.name === selected.name;
                     input.addEventListener('change', () => {
                         const settings = { ...this.state.collectionSettings, readingVoice: voice.name };
-                        if (voice.name === 'Easton') delete settings.readingVoice;
                         if (!this.commitCollections(this.state.collections, settings)) {
                             list.querySelector('input[value="' + audio.voice + '"]').checked = true;
                         }

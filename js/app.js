@@ -445,7 +445,10 @@ const App = {
         this.audioElements = Array.from(this.els.verseContent.querySelectorAll('.verse:not(.omitted)'));
         this.els.audioRange.max = Math.max(0, this.audioElements.length - 1);
         const start = this.audioElements.findIndex(el => el.matches('.passage-start, .nimble-target'));
-        AudioManager.setVerses(this.audioElements.map(element => element.verse), Math.max(0, start));
+        AudioManager.setVerses(this.audioElements.map(({ verse, dataset }) => ({
+            ...verse,
+            reference: `${dataset.bookName} ${dataset.chapterNumber}:${verse.number}`
+        })), Math.max(0, start));
     },
 
     syncAudioSelection() {

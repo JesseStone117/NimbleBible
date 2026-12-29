@@ -1,6 +1,7 @@
 // Only the model and speaker files are fetched. Scripture stays in the local worker.
 const modelBase = 'https://huggingface.co/gradium/phonon-31m-en/resolve/92741c5b07d085ff840e26fea8ce43110b87852f';
 const voiceBase = 'https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices';
+const defaultVoice = 'Teddy';
 const voiceOptions = [
     { name: 'Zoey', id: 'NbpkqMVS3CJeq2j8', accent: 'US', gender: 'Female' },
     { name: 'Juniper', id: 'NIWIOv5vTi5eRMj8', accent: 'US', gender: 'Female' },
@@ -42,14 +43,17 @@ const AudioManager = {
         return typeof name === 'string' && Object.hasOwn(voices, name);
     },
 
-    voice: 'Easton',
+    voice: defaultVoice,
+    get selectedVoice() {
+        return this.voiceOptions.find(item => item.name === this.voice);
+    },
     isPlaying: false,
     isPaused: false,
     currentVerseIndex: 0,
     verses: [],
     selection: null,
     selectionEnd: null,
-    session: null,
+    player: null,
     modelPromise: null,
     loading: '',
 
@@ -59,7 +63,8 @@ const AudioManager = {
     onError: null,
 
     async loadModel() {
-        const { PhononTTS } = await import('phonon-tts');
+        const { PhononTTS, encodeWav, concatPcm } = await import('phonon-tts');
+        this.makeWav = (parts, rate) => encodeWav(concatPcm(parts), rate);
         return PhononTTS.load({
             lang: 'en',
             device: 'cpu',
@@ -68,17 +73,17 @@ const AudioManager = {
                 weights: { q8: modelBase + '/model.q8.gguf' },
                 config: modelBase + '/config.json',
                 tokenizer: modelBase + '/tokenizer.json',
-                voices
+                voices, defaultVoice
             },
-            // Keep the two original offline voices. Phonon fetches and caches
-            // additional speakers on demand, without delaying first playback.
-            voices: ['Easton', 'Freya'],
+            // Load only requested voices so missing files never block a
+            // previously cached speaker when the phone is offline.
+            voices: [],
             cache: true,
             onProgress: ({ file, loaded, total, cached }) => {
                 if (file !== 'weights' || cached) return;
                 const percent = Math.floor(100 * loaded / (total || 64512352));
                 const label = percent >= 100 ? 'Preparing…' : `Voice ${percent}%`;
-                if (this.session) this.setLoading(label);
+                if (this.player?.preparing) this.setLoading(label);
                 this.preview?.onStatus(label);
             }
         });
@@ -91,11 +96,11 @@ const AudioManager = {
     },
 
     setVoice(name) {
-        const voice = this.hasVoice(name) ? name : 'Easton';
+        const voice = this.hasVoice(name) ? name : defaultVoice;
         if (this.voice === voice) return;
         this.voice = voice;
-        this.cancelVerse();
-        if (this.isPlaying) this.readVerse();
+        this.player?.clear();
+        if (this.isPlaying) this.player.play();
     },
 
     setVerses(verses, start = 0) {
@@ -118,43 +123,33 @@ const AudioManager = {
         return index >= range.first && index <= range.last ? range.last : null;
     },
 
-    async play() {
+    play() {
         if (!this.verses.length || this.isPlaying) return;
         this.stopPreview();
-        const Context = this.audioContextType();
-        if (!Context) {
+        if (!globalThis.Worker || !globalThis.WebAssembly || !globalThis.Audio) {
             this.onError?.('This browser doesn’t support on-device reading aloud.');
             return;
         }
 
         this.isPlaying = true;
         this.isPaused = false;
-        this.notifyPlayStateChange();
-        let context;
         try {
-            // Unlock sound directly in the tap handler, before any downloads.
-            context = this.context ||= new Context();
-            const ready = context.resume();
-            if (!this.session) this.readVerse();
-            else this.notifyProgressUpdate();
-            await ready;
+            this.player ||= new globalThis.ReadingPlayer(this);
+            this.notifyPlayStateChange();
+            this.notifyVerseChange();
+            this.player.play();
         } catch {
-            if (!context || context === this.context) this.handleError();
+            this.handleError();
         }
     },
 
-    async pause() {
+    pause() {
         if (!this.isPlaying) return;
         this.isPaused = true;
         this.isPlaying = false;
+        this.player.pause();
         this.notifyPlayStateChange();
         this.notifyProgressUpdate();
-        const context = this.context;
-        try {
-            await context.suspend();
-        } catch {
-            if (context === this.context) this.handleError();
-        }
     },
 
     audioContextType() {
@@ -168,13 +163,6 @@ const AudioManager = {
             source.stop();
             source.disconnect();
         }
-    },
-
-    cancelVerse() {
-        if (!this.session) return;
-        this.cancelSpeech(this.session);
-        this.session = null;
-        this.loading = '';
     },
 
     stopPreview() {
@@ -193,8 +181,7 @@ const AudioManager = {
         const Context = this.audioContextType();
         if (!Context) return onError('This browser doesn’t support on-device reading aloud.');
 
-        // Suspend the reader's clock. The preview shares its model but has its
-        // own audio clock, so the reader can resume at the same position.
+        // The preview shares the model but leaves the reader's position intact.
         if (this.isPlaying) this.pause();
         let preview;
         try {
@@ -216,11 +203,9 @@ const AudioManager = {
 
     stop(resetPosition = true) {
         this.stopPreview();
-        this.cancelVerse();
-        if (this.context) {
-            this.context.close().catch(() => {});
-            this.context = null;
-        }
+        this.player?.dispose();
+        this.player = null;
+        this.loading = '';
         this.isPlaying = false;
         this.isPaused = false;
         if (resetPosition) {
@@ -239,54 +224,46 @@ const AudioManager = {
 
     seekToVerse(verseIndex) {
         if (!Number.isInteger(verseIndex) || !this.verses[verseIndex]) return;
-        if (verseIndex === this.currentVerseIndex && this.session) return;
+        if (verseIndex === this.currentVerseIndex && this.player) return;
 
-        this.cancelVerse();
+        this.player?.clear();
+        this.loading = '';
         this.currentVerseIndex = verseIndex;
         // Scrubbing outside the selection listens through the chapter. Keep
         // the selected text intact for copying, saving and replaying.
         this.selectionEnd = this.selectionEndAt(verseIndex);
         this.notifyPlayStateChange();
-        if (this.isPlaying) this.readVerse();
-        else this.notifyVerseChange();
+        this.notifyVerseChange();
+        if (this.isPlaying) this.player.play();
+        else this.player?.updateMetadata();
     },
 
     seekToVerseNumber(verseNumber) {
         this.seekToVerse(this.verses.findIndex(verse => verse.number === verseNumber));
     },
 
-    async readVerse() {
-        const verse = this.verses[this.currentVerseIndex];
-        if (!verse) return this.stop();
-
-        const session = {
-            controller: new AbortController(), sources: new Set(), context: this.context, voice: this.voice,
-            onStatus: label => this.setLoading(label),
-            onEnd: () => this.advanceVerse()
-        };
-        this.session = session;
-        this.loading = this.modelPromise ? '' : 'Loading voice…';
-        this.notifyVerseChange();
-        try {
-            await this.streamSpeech(session, verse.text);
-        } catch {
-            if (session !== this.session) return;
-            const loading = !this.modelPromise || globalThis.navigator?.onLine === false;
-            if (this.modelPromise) {
-                this.modelPromise.then(model => model.dispose());
-                this.modelPromise = null;
-            }
-            this.handleError(loading);
-        }
-    },
-
-    async streamSpeech(session, text) {
-        // Seeks and previews share the worker, even during the initial download.
+    getModel() {
+        // Reading and previews share one worker, even during the first download.
         this.modelPromise ||= this.loadModel().catch(error => {
             this.modelPromise = null;
             throw error;
         });
-        const model = await this.modelPromise;
+        return this.modelPromise;
+    },
+
+    handleSpeechError() {
+        const loading = !this.modelPromise || globalThis.navigator?.onLine === false;
+        if (this.modelPromise && !loading) {
+            this.modelPromise.then(model => model.dispose());
+            this.modelPromise = null;
+        }
+        this.handleError(loading);
+    },
+
+    // Short settings previews can stream directly without taking over the
+    // phone's media player or replacing the chapter on the lock screen.
+    async streamSpeech(session, text) {
+        const model = await this.getModel();
         const { context, voice, controller } = session;
         if (controller.signal.aborted) return;
         const options = { voice, signal: controller.signal };
@@ -324,14 +301,6 @@ const AudioManager = {
     // Generation can finish seconds before the listener hears the last sample.
     advanceIfDrained(session) {
         if (!session.controller.signal.aborted && session.finished && !session.sources.size) session.onEnd();
-    },
-
-    advanceVerse() {
-        this.session = null;
-        if (this.currentVerseIndex >= (this.selectionEnd ?? this.verses.length - 1)) return this.stop();
-        this.currentVerseIndex++;
-        if (this.isPlaying) this.readVerse();
-        else this.notifyVerseChange();
     },
 
     handleError(loading = false) {

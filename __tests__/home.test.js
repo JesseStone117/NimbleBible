@@ -390,12 +390,13 @@ test('listening follows a tapped verse, a backwards selection and then the chapt
 
 test('the picker includes all 30 standard English voices and preserves other settings', () => {
     App.openLibrary('settings');
-    expect(get('.voice-picker-open').textContent).toContain('Easton (US)');
+    expect(get('.voice-picker-open').textContent).toContain('Teddy (UK)');
     click('.voice-picker-open');
     const options = [...document.querySelectorAll('[name="readingVoice"]')];
     expect(new Set(options.map(field => field.value)).size).toBe(30);
     expect(new Set(AudioManager.voiceOptions.map(item => item.id)).size).toBe(30);
-    expect(get('[name="readingVoice"]:checked').value).toBe('Easton');
+    expect(get('[name="readingVoice"]:checked').value).toBe('Teddy');
+    expect(get('[data-accent="UK"]').getAttribute('aria-pressed')).toBe('true');
     expect(document.querySelectorAll('.voice-preview')).toHaveLength(30);
     for (const accent of ['US', 'UK']) {
         click(`[data-accent="${accent}"]`);
@@ -417,6 +418,10 @@ test('the picker includes all 30 standard English voices and preserves other set
     click('[data-accent="US"]');
     click('[value="Easton"]');
     expect(AudioManager.voice).toBe('Easton');
+    App.loadCollections();
+    expect(App.state.collectionSettings.readingVoice).toBe('Easton');
+    click('[data-accent="UK"]');
+    click('[value="Teddy"]');
     expect(AudioManager.modelPromise).toBeNull();
     get('#library-dialog').close();
 });
@@ -424,14 +429,15 @@ test('the picker includes all 30 standard English voices and preserves other set
 test('preview buttons audition the reading sample without changing the selection', () => {
     App.openLibrary('settings');
     click('.voice-picker-open');
+    click('[data-accent="US"]');
     const preview = jest.spyOn(AudioManager, 'previewVoice').mockImplementation((name, text, update) => update(''));
     try {
         click('[aria-label="Preview Sterling"]');
         expect(preview).toHaveBeenCalledWith('Sterling', DataManager.getChapter('Genesis', 1).verses[0].text,
             expect.any(Function), expect.any(Function));
         expect(get('.voice-preview.active').getAttribute('aria-label')).toBe('Stop preview of Sterling');
-        expect(get('[name="readingVoice"]:checked').value).toBe('Easton');
-        expect(AudioManager.voice).toBe('Easton');
+        expect(get('[name="readingVoice"]:checked').value).toBe('Teddy');
+        expect(AudioManager.voice).toBe('Teddy');
     } finally {
         preview.mockRestore();
         get('#library-dialog').close();
